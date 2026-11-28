@@ -19,6 +19,7 @@ import { Button, Card, Row, T, Tap, haptic } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { AnalyzeError, analyzeMeal } from '@/lib/analyze';
+import { webJpeg } from '@/lib/photo';
 import { accessToken, backendEnabled, fetchAccount } from '@/lib/backend';
 import { PRICE_PER_SCAN_INR, formatInr } from '@/lib/purchases';
 import { scansAvailable, useStore } from '@/lib/store';
@@ -65,7 +66,13 @@ export default function Scan() {
     const asset = result.assets[0];
     setBusy(asset.uri);
     try {
-      const analysis = await analyzeMeal({ uri: asset.uri, base64: asset.base64, accessToken: await accessToken() });
+      const web = await webJpeg(asset.uri);
+      const analysis = await analyzeMeal({
+        uri: asset.uri,
+        base64: web?.base64 ?? asset.base64,
+        mediaType: web?.mediaType ?? asset.mimeType ?? 'image/jpeg',
+        accessToken: await accessToken(),
+      });
       if (backendEnabled) {
         const account = await fetchAccount();
         if (account) dispatch({ type: 'setAccount', account });
@@ -81,11 +88,15 @@ export default function Scan() {
       if (code === 'no_scans_left') {
         router.push('/paywall');
       } else if (code === 'not_food') {
-        Alert.alert("That doesn't look like food", 'Try a clear photo of your plate. You were not charged.');
+        notify("That doesn't look like food", 'Try a clear photo of your plate. You were not charged.');
       } else if (code === 'unauthorized') {
-        Alert.alert('Please sign in again', 'Your session expired. Restart the app and sign in.');
+        notify('Please sign in again', 'Your session expired. Sign out and sign in again.');
+      } else if (code === 'function_not_deployed' || code === 'no_backend') {
+        notify('AI scanning is not set up yet', 'The analyze-meal function is not deployed. You were not charged.');
+      } else if (code === 'model_error') {
+        notify('The AI could not be reached', 'Check the Anthropic key in Supabase secrets, then try again. You were not charged.');
       } else {
-        Alert.alert('Could not read that photo', 'Check your connection and try again. You were not charged.');
+        notify('Could not read that photo', `Check your connection and try again. You were not charged. (${code})`);
       }
     } finally {
       setBusy(null);
@@ -252,4 +263,10 @@ function Analyzing({ uri }: { uri: string }) {
       </View>
     </Animated.View>
   );
+}
+
+/** Alert.alert does nothing in a browser, so use the browser's own alert there. */
+function notify(title: string, message: string) {
+  if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
+  else Alert.alert(title, message);
 }
