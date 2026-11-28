@@ -1,11 +1,12 @@
-# Morsel: photo calorie tracker (prototype v0.2)
+# Morsel: photo calorie tracker (v0.3)
 
 "Morsel" is a placeholder name. Expo (React Native + TypeScript) app for iOS and Android, with a Supabase backend and a Claude vision model for food recognition.
 
 ## What works today
 
 - Onboarding: goal, activity, body details, daily calorie and macro plan (Mifflin-St Jeor)
-- Sign in screen (Apple / Google buttons; simulated until Supabase Auth is connected)
+- Sign in with Google or a one-time email code (Sign in with Apple comes with the iOS app); signing in on a second device loads the same plan and meals
+- Runs as a website (Expo web) and as iOS/Android apps from the same code
 - Scan: take a photo or pick from the gallery, animated analysis screen
 - Results: food labels on the photo, total with a likely range, per-item confidence, portion +/- steppers, remove/add items, and a "how much oil or ghee?" question
 - Today: calorie ring, macro bars, meal list; manual food search
@@ -16,7 +17,7 @@
 
 **Two modes:**
 - **Demo mode** (no `.env`): scans return a sample result labelled "Demo result", and data stays on the device.
-- **Connected** (`.env` filled in, see [SETUP-SUPABASE.md](SETUP-SUPABASE.md)): real sign-in (anonymous for now), profile, scan credits and meals saved in Supabase, and real AI scans through the `analyze-meal` function.
+- **Connected** (`.env` filled in, see [SETUP-SUPABASE.md](SETUP-SUPABASE.md) and [SETUP-PHASE1.md](SETUP-PHASE1.md)): real sign-in (Google or email code), profile, scan credits and meals saved in Supabase, and real AI scans through the `analyze-meal` function.
 
 Purchases are simulated in both modes until RevenueCat is set up.
 

@@ -7,6 +7,7 @@ import { Screen } from '@/components/screen';
 import { Card, Row, T, Tap, kcal } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { deleteAccount } from '@/lib/backend';
 import { restorePurchases } from '@/lib/purchases';
 import { useStore } from '@/lib/store';
 
@@ -17,15 +18,26 @@ export default function Profile() {
   const t = state.targets!;
   const p = state.profile!;
 
-  const confirm = (title: string, msg: string, onOk: () => void) => {
+  const confirm = (title: string, msg: string, okLabel: string, onOk: () => void) => {
     if (Platform.OS === 'web') {
-      onOk();
+      if (window.confirm(`${title}\n\n${msg}`)) onOk();
       return;
     }
     Alert.alert(title, msg, [
       { text: 'Cancel', style: 'cancel' },
-      { text: 'Delete', style: 'destructive', onPress: onOk },
+      { text: okLabel, style: 'destructive', onPress: onOk },
     ]);
+  };
+
+  const removeAccount = async () => {
+    const r = await deleteAccount();
+    if (r !== true) {
+      if (Platform.OS === 'web') window.alert(`Could not delete account: ${r.error}`);
+      else Alert.alert('Could not delete account', r.error);
+      return;
+    }
+    dispatch({ type: 'reset' });
+    router.replace('/onboarding');
   };
 
   const restore = async () => {
@@ -43,7 +55,9 @@ export default function Profile() {
       <Card style={{ gap: 4 }}>
         <T variant="heading">{p.name || 'Your account'}</T>
         <T variant="caption" tone="secondary">
-          Signed in with {state.user?.provider === 'apple' ? 'Apple' : 'Google'}
+          {state.user?.provider === 'email'
+            ? `Signed in as ${state.user.email ?? 'email'}`
+            : `Signed in with ${state.user?.provider === 'apple' ? 'Apple' : 'Google'}`}
         </T>
       </Card>
 
@@ -87,20 +101,26 @@ export default function Profile() {
         <Item label="Health app sync" value="Next build" />
         <Item label="Privacy policy" onPress={() => {}} />
         <Item
-          label="Delete account and data"
-          danger
-          last
+          label="Sign out"
           onPress={() =>
-            confirm('Delete account?', 'This permanently removes your meals and account.', () => {
+            confirm('Sign out?', 'Your meals stay saved in your account.', 'Sign out', () => {
               dispatch({ type: 'reset' });
               router.replace('/onboarding');
             })
           }
         />
+        <Item
+          label="Delete account and data"
+          danger
+          last
+          onPress={() =>
+            confirm('Delete account?', 'This permanently removes your meals and account.', 'Delete', removeAccount)
+          }
+        />
       </Card>
 
       <T variant="caption" tone="tertiary" style={{ marginTop: Spacing.two }}>
-        Calorie values are estimates for general wellness tracking and are not medical advice. Morsel prototype v0.2.
+        Calorie values are estimates for general wellness tracking and are not medical advice. Morsel v0.3.
       </T>
     </Screen>
   );

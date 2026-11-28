@@ -18,7 +18,10 @@ export const supabase: SupabaseClient | null =
           storage: AsyncStorage,
           autoRefreshToken: true,
           persistSession: true,
-          detectSessionInUrl: false,
+          // PKCE: Google sign-in comes back with ?code=..., which the client
+          // exchanges itself. On the web it reads the code from the page URL.
+          flowType: 'pkce',
+          detectSessionInUrl: Platform.OS === 'web',
         },
       })
     : null;
