@@ -1,0 +1,109 @@
+import { router } from 'expo-router';
+import { View } from 'react-native';
+import Animated, { FadeInDown } from 'react-native-reanimated';
+
+import { CalorieRing, MacroBar } from '@/components/charts';
+import { CameraIcon, PlusIcon } from '@/components/icons';
+import { MealRow } from '@/components/meal-row';
+import { Screen } from '@/components/screen';
+import { Button, Card, Row, T, Tap, kcal } from '@/components/ui';
+import { Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { sumMacros } from '@/lib/nutrition-db';
+import { mealsOn, now, useStore } from '@/lib/store';
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 12) return 'Good morning';
+  if (h < 17) return 'Good afternoon';
+  return 'Good evening';
+}
+
+export default function Today() {
+  const c = useTheme();
+  const { state } = useStore();
+  const targets = state.targets!;
+  const today = mealsOn(state.meals, now());
+  const totals = sumMacros(today.map((m) => m.totals));
+  const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  return (
+    <Screen>
+      <View style={{ gap: 2 }}>
+        <T variant="caption" tone="secondary" style={{ textTransform: 'uppercase', letterSpacing: 0.8 }}>
+          {date}
+        </T>
+        <T variant="title">
+          {greeting()}
+          {state.profile?.name ? `, ${state.profile.name}` : ''}
+        </T>
+      </View>
+
+      <Animated.View entering={FadeInDown.duration(500)}>
+        <Card style={{ alignItems: 'center', gap: Spacing.four, paddingVertical: Spacing.four }}>
+          <CalorieRing eaten={totals.kcal} goal={targets.kcal} />
+          <Row style={{ alignSelf: 'stretch', justifyContent: 'space-around' }}>
+            <Stat label="Eaten" value={kcal(totals.kcal)} />
+            <View style={{ width: 1, height: 28, backgroundColor: c.border }} />
+            <Stat label="Goal" value={kcal(targets.kcal)} />
+          </Row>
+          <Row gap={Spacing.three} style={{ alignSelf: 'stretch' }}>
+            <MacroBar label="Protein" value={totals.protein} goal={targets.protein} color={c.protein} />
+            <MacroBar label="Carbs" value={totals.carbs} goal={targets.carbs} color={c.carbs} />
+            <MacroBar label="Fat" value={totals.fat} goal={targets.fat} color={c.fat} />
+          </Row>
+        </Card>
+      </Animated.View>
+
+      <Row style={{ justifyContent: 'space-between', marginTop: Spacing.two }}>
+        <T variant="heading">Meals</T>
+        <Tap onPress={() => router.push('/add-food')} style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+          <PlusIcon color={c.accent} size={18} />
+          <T variant="label" tone="accent">
+            Add manually
+          </T>
+        </Tap>
+      </Row>
+
+      {today.length === 0 ? (
+        <Animated.View entering={FadeInDown.delay(150).duration(450)}>
+          <Card style={{ alignItems: 'center', gap: Spacing.three, paddingVertical: Spacing.five }}>
+            <View
+              style={{
+                width: 64,
+                height: 64,
+                borderRadius: 32,
+                backgroundColor: c.accentSoft,
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}>
+              <CameraIcon color={c.accent} size={30} />
+            </View>
+            <T variant="heading">Nothing logged yet</T>
+            <T tone="secondary" style={{ textAlign: 'center' }}>
+              Snap your next meal and we&apos;ll do the counting.
+            </T>
+            <Button title="Scan a meal" onPress={() => router.push('/scan')} style={{ alignSelf: 'stretch' }} />
+          </Card>
+        </Animated.View>
+      ) : (
+        today.map((m, i) => (
+          <Animated.View key={m.id} entering={FadeInDown.delay(100 + i * 70).duration(400)}>
+            <MealRow meal={m} />
+          </Animated.View>
+        ))
+      )}
+    </Screen>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <View style={{ alignItems: 'center' }}>
+      <T variant="number">{value}</T>
+      <T variant="caption" tone="secondary">
+        {label}
+      </T>
+    </View>
+  );
+}

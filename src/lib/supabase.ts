@@ -1,0 +1,40 @@
+import 'react-native-url-polyfill/auto';
+
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { AppState, Platform } from 'react-native';
+
+const url = process.env.EXPO_PUBLIC_SUPABASE_URL;
+const key = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
+
+/**
+ * Supabase client, or null when .env isn't filled in (the app then runs in
+ * demo mode with everything stored on the device).
+ */
+export const supabase: SupabaseClient | null =
+  url && key && !url.includes('YOUR-PROJECT')
+    ? createClient(url, key, {
+        auth: {
+          storage: AsyncStorage,
+          autoRefreshToken: true,
+          persistSession: true,
+          detectSessionInUrl: false,
+        },
+      })
+    : null;
+
+/** Backend function URL: explicit override, else derived from the project URL. */
+export const ANALYZE_URL =
+  process.env.EXPO_PUBLIC_ANALYZE_URL && !process.env.EXPO_PUBLIC_ANALYZE_URL.includes('YOUR-PROJECT')
+    ? process.env.EXPO_PUBLIC_ANALYZE_URL
+    : supabase && url
+      ? `${url.replace(/\/$/, '')}/functions/v1/analyze-meal`
+      : undefined;
+
+// Keep the session fresh only while the app is open (Supabase's recommended setup for React Native).
+if (supabase && Platform.OS !== 'web') {
+  AppState.addEventListener('change', (s) => {
+    if (s === 'active') supabase.auth.startAutoRefresh();
+    else supabase.auth.stopAutoRefresh();
+  });
+}
