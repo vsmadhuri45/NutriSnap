@@ -69,7 +69,7 @@ export default function Profile() {
           </View>
           <View style={{ flex: 1 }}>
             <T variant="label" style={{ color: c.background }}>
-              {state.unlocked ? 'Lifetime unlocked' : 'Unlock Morsel for life'}
+              {state.unlocked ? 'Lifetime unlocked' : 'Unlock NutriSnap for life'}
             </T>
             <T variant="caption" style={{ color: c.textTertiary }}>
               {state.unlocked ? `${state.credits} scan credits` : `${state.freeScansLeft} free scans left`}
@@ -121,7 +121,7 @@ export default function Profile() {
       </Card>
 
       <T variant="caption" tone="tertiary" style={{ marginTop: Spacing.two }}>
-        Calorie values are estimates for general wellness tracking and are not medical advice. Morsel v0.3.{' '}{backendEnabled ? 'Connected to Supabase.' : `Demo mode: not connected. ${setupProblem()}`}
+        Calorie values are estimates for general wellness tracking and are not medical advice. NutriSnap v0.3.{' '}{backendEnabled ? 'Connected to Supabase.' : `Demo mode: not connected. ${setupProblem()}`}
       </T>
     </Screen>
   );

@@ -28,7 +28,7 @@ Supabase → **Authentication → URL Configuration**:
   - `https://nutrisnap.vercel.app/auth-callback`
   - `https://*-<your-vercel-team>.vercel.app/auth-callback` (preview links)
   - `http://localhost:8081/auth-callback` (testing on your computer)
-  - `morsel://auth-callback` and `exp://**` (the phone app)
+  - `nutrisnap://auth-callback` and `exp://**` (the phone app)
 
 ## 4. Turn on Google sign-in
 

@@ -1,6 +1,6 @@
-# Morsel: photo calorie tracker (v0.3)
+# NutriSnap: photo calorie tracker (v0.3)
 
-"Morsel" is a placeholder name. Expo (React Native + TypeScript) app for iOS and Android, with a Supabase backend and a Claude vision model for food recognition.
+NutriSnap (formerly the placeholder "Morsel"). Expo (React Native + TypeScript) app for iOS and Android, with a Supabase backend and a Claude vision model for food recognition.
 
 ## What works today
 
@@ -49,7 +49,7 @@ Each needs an account in your name; keys go into Supabase secrets or EAS secrets
 1. **Supabase:** follow [SETUP-SUPABASE.md](SETUP-SUPABASE.md): run `supabase/migrations/0001_init.sql`, deploy `supabase functions deploy analyze-meal`, set `ANTHROPIC_API_KEY` with `supabase secrets set`.
 2. **AI:** an Anthropic API key. Estimated cost about ₹2 per scan with `claude-opus-5-5`.
 3. **App config:** copy `.env.example` to `.env` and set `EXPO_PUBLIC_ANALYZE_URL` and the Supabase URL and anon key. Swap the simulated sign-in for Supabase Auth with Sign in with Apple and Google.
-4. **Payments:** RevenueCat project; products `morsel_lifetime` (non-consumable, ₹2000) and `morsel_scans_10/30/100` (consumables); webhook calls `grant_purchase`. Swap the bodies in `src/lib/purchases.ts`. This needs a development build (`eas build --profile development`), since Expo Go can't run in-app purchases.
+4. **Payments:** RevenueCat project; products `nutrisnap_lifetime` (non-consumable, ₹2000) and `nutrisnap_scans_10/30/100` (consumables); webhook calls `grant_purchase`. Swap the bodies in `src/lib/purchases.ts`. This needs a development build (`eas build --profile development`), since Expo Go can't run in-app purchases.
 5. **Nutrition data:** import the full IFCT 2017 and USDA FoodData Central tables; add Open Food Facts for barcode scanning.
 6. **Stores:** Apple Developer (US$99/yr) and Google Play Console (US$25 once). Build and submit with `eas build` and `eas submit`. Needed: privacy policy URL, screenshots, health disclaimer, account deletion (done in the app).
 

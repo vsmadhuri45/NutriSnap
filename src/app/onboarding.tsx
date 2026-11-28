@@ -121,7 +121,7 @@ function Welcome({ onNext, onSignIn }: { onNext: () => void; onSignIn: () => voi
             Know what{'\n'}you eat.
           </T>
           <T variant="body" tone="secondary" style={{ fontSize: 18, lineHeight: 26 }}>
-            Point your camera at any meal. Morsel works out the calories and macros for you.
+            Point your camera at any meal. NutriSnap works out the calories and macros for you.
           </T>
         </Animated.View>
         <View style={{ gap: Spacing.three }}>
@@ -365,7 +365,7 @@ function PlanStep({ p, onNext, onBack }: { p: Profile; onNext: () => void; onBac
         ))}
       </Row>
       <T variant="caption" tone="tertiary">
-        Estimated with the Mifflin-St Jeor formula. Morsel is not medical advice; check with a doctor or dietitian for
+        Estimated with the Mifflin-St Jeor formula. NutriSnap is not medical advice; check with a doctor or dietitian for
         medical conditions, pregnancy or eating disorders.
       </T>
     </Screen>

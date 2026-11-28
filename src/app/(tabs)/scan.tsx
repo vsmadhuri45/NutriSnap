@@ -85,7 +85,11 @@ export default function Scan() {
     } catch (e) {
       haptic('warning');
       const code = e instanceof AnalyzeError ? e.code : 'network';
-      if (code === 'no_scans_left') {
+      if (code === 'no_scans_left' && available > 0) {
+        // The app thinks there are scans but the server disagrees: usually the
+        // account has no profile row yet (database setup not run).
+        notify('Your account is not set up on the server', 'Run supabase/setup-all.sql in the Supabase SQL Editor, then try again. You were not charged.');
+      } else if (code === 'no_scans_left') {
         router.push('/paywall');
       } else if (code === 'not_food') {
         notify("That doesn't look like food", 'Try a clear photo of your plate. You were not charged.');

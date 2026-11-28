@@ -1,4 +1,4 @@
-# Connect Morsel to your Supabase project
+# Connect NutriSnap to your Supabase project
 
 About 15 minutes. Keys go into your `.env` file or your terminal, never into chat or the code.
 
