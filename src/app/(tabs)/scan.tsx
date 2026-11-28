@@ -19,6 +19,7 @@ import { Button, Card, Row, T, Tap, haptic } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { AnalyzeError, analyzeMeal } from '@/lib/analyze';
+import { webJpeg } from '@/lib/photo';
 import { accessToken, backendEnabled, fetchAccount } from '@/lib/backend';
 import { PRICE_PER_SCAN_INR, formatInr } from '@/lib/purchases';
 import { scansAvailable, useStore } from '@/lib/store';
@@ -33,6 +34,8 @@ export default function Scan() {
   const c = useTheme();
   const { state, dispatch } = useStore();
   const [busy, setBusy] = useState<string | null>(null);
+  // Last scan problem, shown on screen so a tester can screenshot it.
+  const [problem, setProblem] = useState<string | null>(null);
   const available = scansAvailable(state);
 
   const ensureCanScan = () => {
@@ -64,8 +67,15 @@ export default function Scan() {
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
     setBusy(asset.uri);
+    setProblem(null);
     try {
-      const analysis = await analyzeMeal({ uri: asset.uri, base64: asset.base64, accessToken: await accessToken() });
+      const web = await webJpeg(asset.uri);
+      const analysis = await analyzeMeal({
+        uri: asset.uri,
+        base64: web?.base64 ?? asset.base64,
+        mediaType: web?.mediaType ?? asset.mimeType ?? 'image/jpeg',
+        accessToken: await accessToken(),
+      });
       if (backendEnabled) {
         const account = await fetchAccount();
         if (account) dispatch({ type: 'setAccount', account });
@@ -78,14 +88,34 @@ export default function Scan() {
     } catch (e) {
       haptic('warning');
       const code = e instanceof AnalyzeError ? e.code : 'network';
-      if (code === 'no_scans_left') {
+      setProblem(
+        [
+          `Scan failed: ${code}`,
+          e instanceof AnalyzeError && e.status ? `HTTP ${e.status}` : null,
+          e instanceof AnalyzeError && e.detail ? e.detail : null,
+          !(e instanceof AnalyzeError) && e instanceof Error ? e.message : null,
+          `Scans in app: ${available}`,
+          new Date().toLocaleTimeString(),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
+      if (code === 'no_scans_left' && available > 0) {
+        // The app thinks there are scans but the server disagrees: usually the
+        // account has no profile row yet (database setup not run).
+        notify('Your account is not set up on the server', 'Run supabase/setup-all.sql in the Supabase SQL Editor, then try again. You were not charged.');
+      } else if (code === 'no_scans_left') {
         router.push('/paywall');
       } else if (code === 'not_food') {
-        Alert.alert("That doesn't look like food", 'Try a clear photo of your plate. You were not charged.');
+        notify("That doesn't look like food", 'Try a clear photo of your plate. You were not charged.');
       } else if (code === 'unauthorized') {
-        Alert.alert('Please sign in again', 'Your session expired. Restart the app and sign in.');
+        notify('Please sign in again', 'Your session expired. Sign out and sign in again.');
+      } else if (code === 'function_not_deployed' || code === 'no_backend') {
+        notify('AI scanning is not set up yet', 'The analyze-meal function is not deployed. You were not charged.');
+      } else if (code === 'model_error') {
+        notify('The AI could not be reached', 'Check the Anthropic key in Supabase secrets, then try again. You were not charged.');
       } else {
-        Alert.alert('Could not read that photo', 'Check your connection and try again. You were not charged.');
+        notify('Could not read that photo', `Check your connection and try again. You were not charged. (${code})`);
       }
     } finally {
       setBusy(null);
@@ -170,6 +200,21 @@ export default function Scan() {
         onPress={() => pick('library')}
       />
 
+      {problem && (
+        <Card style={{ borderColor: c.danger, gap: 4 }}>
+          <T variant="label" style={{ color: c.danger }}>
+            Something went wrong (you were not charged)
+          </T>
+          <T variant="caption" tone="secondary" selectable>
+            {problem}
+          </T>
+        </Card>
+      )}
+
+      <T variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
+        Build {(process.env.EXPO_PUBLIC_BUILD_SHA ?? 'local').slice(0, 7)}
+      </T>
+
       <Card style={{ gap: Spacing.two + 4 }}>
         <T variant="label">For the most accurate count</T>
         {TIPS.map((t, i) => (
@@ -252,4 +297,10 @@ function Analyzing({ uri }: { uri: string }) {
       </View>
     </Animated.View>
   );
+}
+
+/** Alert.alert does nothing in a browser, so use the browser's own alert there. */
+function notify(title: string, message: string) {
+  if (Platform.OS === 'web') window.alert(`${title}\n\n${message}`);
+  else Alert.alert(title, message);
 }

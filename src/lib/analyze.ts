@@ -1,4 +1,4 @@
-import { ANALYZE_URL } from '@/lib/supabase';
+import { ANALYZE_URL, supabase } from '@/lib/supabase';
 import { FOODS, getFood, macrosFor, sumMacros, type Macros } from '@/lib/nutrition-db';
 
 /** One food the vision model found on the plate. */
@@ -42,9 +42,16 @@ export type MealAnalysis = {
  */
 export async function analyzeMeal(params: {
   base64?: string | null;
+  mediaType?: string;
   uri: string;
   accessToken?: string;
 }): Promise<MealAnalysis> {
+  // Connected to Supabase: always use the real AI, and fail loudly rather
+  // than quietly showing the demo result.
+  if (supabase) {
+    if (!ANALYZE_URL) throw new AnalyzeError('no_backend');
+    if (!params.base64) throw new AnalyzeError('no_image');
+  }
   if (ANALYZE_URL && params.base64) {
     const res = await fetch(ANALYZE_URL, {
       method: 'POST',
@@ -52,11 +59,17 @@ export async function analyzeMeal(params: {
         'Content-Type': 'application/json',
         ...(params.accessToken ? { Authorization: `Bearer ${params.accessToken}` } : {}),
       },
-      body: JSON.stringify({ image: params.base64, mediaType: 'image/jpeg' }),
+      body: JSON.stringify({ image: params.base64, mediaType: params.mediaType ?? 'image/jpeg' }),
     });
     if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      throw new AnalyzeError(body.error ?? `http_${res.status}`);
+      const text = await res.text().catch(() => '');
+      let body: { error?: string; message?: string; msg?: string } = {};
+      try {
+        body = JSON.parse(text);
+      } catch {}
+      // 404 = the analyze-meal function isn't deployed yet.
+      const code = body.error ?? (res.status === 404 ? 'function_not_deployed' : `http_${res.status}`);
+      throw new AnalyzeError(code, res.status, (body.message ?? body.msg ?? text).slice(0, 200));
     }
     const data = (await res.json()) as Omit<MealAnalysis, 'questions' | 'demo'>;
     const items = data.items.filter((i) => getFood(i.foodId));
@@ -67,7 +80,11 @@ export async function analyzeMeal(params: {
 }
 
 export class AnalyzeError extends Error {
-  constructor(public code: string) {
+  constructor(
+    public code: string,
+    public status?: number,
+    public detail?: string,
+  ) {
     super(code);
   }
 }

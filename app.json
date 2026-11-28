@@ -1,15 +1,15 @@
 {
   "expo": {
-    "name": "Morsel",
-    "slug": "morsel",
+    "name": "NutriSnap",
+    "slug": "nutrisnap",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "morsel",
+    "scheme": "nutrisnap",
     "userInterfaceStyle": "automatic",
     "ios": {
       "icon": "./assets/expo.icon",
-      "bundleIdentifier": "com.morsel.calories",
+      "bundleIdentifier": "com.nutrisnap.app",
       "supportsTablet": false,
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false
@@ -23,7 +23,7 @@
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
-      "package": "com.morsel.calories"
+      "package": "com.nutrisnap.app"
     },
     "web": {
       "output": "single",
@@ -45,8 +45,8 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Morsel uses the camera to photograph your meals and estimate their calories.",
-          "photosPermission": "Morsel reads the meal photo you choose to estimate its calories.",
+          "cameraPermission": "NutriSnap uses the camera to photograph your meals and estimate their calories.",
+          "photosPermission": "NutriSnap reads the meal photo you choose to estimate its calories.",
           "microphonePermission": false
         }
       ]

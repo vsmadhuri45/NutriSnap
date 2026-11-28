@@ -18,7 +18,10 @@ export const supabase: SupabaseClient | null =
           storage: AsyncStorage,
           autoRefreshToken: true,
           persistSession: true,
-          detectSessionInUrl: false,
+          // PKCE: Google sign-in comes back with ?code=..., which the client
+          // exchanges itself. On the web it reads the code from the page URL.
+          flowType: 'pkce',
+          detectSessionInUrl: Platform.OS === 'web',
         },
       })
     : null;
@@ -37,4 +40,12 @@ if (supabase && Platform.OS !== 'web') {
     if (s === 'active') supabase.auth.startAutoRefresh();
     else supabase.auth.stopAutoRefresh();
   });
+}
+
+/** Why the app is in demo mode, for the profile screen (no secret values shown). */
+export function setupProblem() {
+  const missing = [];
+  if (!url || url.includes('YOUR-PROJECT')) missing.push('EXPO_PUBLIC_SUPABASE_URL');
+  if (!key) missing.push('EXPO_PUBLIC_SUPABASE_ANON_KEY');
+  return missing.length ? `Missing when this site was built: ${missing.join(', ')}.` : '';
 }

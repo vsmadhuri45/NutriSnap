@@ -6,6 +6,12 @@ import type { Profile } from '@/lib/goals';
 import { computeTargets } from '@/lib/goals';
 import type { Meal } from '@/lib/store';
 import { supabase } from '@/lib/supabase';
+import type { User } from '@supabase/supabase-js';
+import * as Linking from 'expo-linking';
+import * as WebBrowser from 'expo-web-browser';
+import { Platform } from 'react-native';
+
+WebBrowser.maybeCompleteAuthSession();
 
 export const backendEnabled = supabase !== null;
 
@@ -16,21 +22,99 @@ export type Account = {
   freeScansLeft: number;
 };
 
-/**
- * Sign the user in. Until the Apple and Google providers are configured in
- * Supabase, this uses an anonymous account, which Supabase can later link to
- * the Apple or Google identity without losing data.
- *
- * Production: expo-apple-authentication / Google Sign-In give an ID token,
- * then supabase.auth.signInWithIdToken({ provider, token }).
- */
-export async function signIn(): Promise<{ userId: string } | { error: string } | null> {
+export type Provider = 'google' | 'email' | 'apple' | 'demo';
+
+export type SessionUser = { userId: string; email?: string; provider: Provider; name?: string };
+
+type Result<T> = T | { error: string };
+
+function toSessionUser(u: User): SessionUser {
+  const p = u.app_metadata?.provider;
+  const provider: Provider = p === 'google' ? 'google' : p === 'apple' ? 'apple' : p === 'email' ? 'email' : 'demo';
+  const name = (u.user_metadata?.full_name ?? u.user_metadata?.name) as string | undefined;
+  return { userId: u.id, email: u.email ?? undefined, provider, name };
+}
+
+/** The signed-in user, if there is a session. */
+export async function currentUser(): Promise<SessionUser | null> {
   if (!supabase) return null;
-  const { data: existing } = await supabase.auth.getSession();
-  if (existing.session) return { userId: existing.session.user.id };
+  const { data } = await supabase.auth.getSession();
+  return data.session ? toSessionUser(data.session.user) : null;
+}
+
+/** Where Google sends the browser back to after sign-in. */
+function redirectUrl() {
+  if (Platform.OS === 'web') return `${window.location.origin}/auth-callback`;
+  return Linking.createURL('auth-callback');
+}
+
+/**
+ * Google sign-in through Supabase.
+ * Web: the page goes to Google and comes back to /auth-callback, so this
+ * returns 'redirecting' and the callback screen finishes the job.
+ * Native: opens an in-app browser and finishes here.
+ */
+export async function signInWithGoogle(): Promise<Result<SessionUser | 'redirecting'>> {
+  if (!supabase) return { error: 'Sign-in is not set up yet.' };
+  const redirectTo = redirectUrl();
+  if (Platform.OS === 'web') {
+    const { error } = await supabase.auth.signInWithOAuth({ provider: 'google', options: { redirectTo } });
+    return error ? { error: error.message } : 'redirecting';
+  }
+  const { data, error } = await supabase.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo, skipBrowserRedirect: true },
+  });
+  if (error || !data.url) return { error: error?.message ?? 'Could not start Google sign-in.' };
+  const res = await WebBrowser.openAuthSessionAsync(data.url, redirectTo);
+  if (res.type !== 'success') return { error: 'Sign-in was cancelled.' };
+  const code = new URL(res.url).searchParams.get('code');
+  if (!code) return { error: 'Google did not return a sign-in code.' };
+  const ex = await supabase.auth.exchangeCodeForSession(code);
+  if (ex.error || !ex.data.user) return { error: ex.error?.message ?? 'Sign-in failed.' };
+  return toSessionUser(ex.data.user);
+}
+
+/**
+ * Email sign-in, step 1: email the user a sign-in link (Supabase's default
+ * email). The link opens /auth-callback, which finishes sign-in. If the email
+ * template is later changed to include {{ .Token }} (needs custom SMTP), the
+ * same email also carries a code that verifyEmailCode accepts.
+ */
+export async function sendEmailCode(email: string): Promise<Result<true>> {
+  if (!supabase) return { error: 'Sign-in is not set up yet.' };
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true, emailRedirectTo: redirectUrl() },
+  });
+  return error ? { error: error.message } : true;
+}
+
+/** Native: finish sign-in from the ?code= in a link that opened the app. */
+export async function exchangeCode(code: string): Promise<Result<SessionUser>> {
+  if (!supabase) return { error: 'Sign-in is not set up yet.' };
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error || !data.user) return { error: error?.message ?? 'Sign-in failed.' };
+  return toSessionUser(data.user);
+}
+
+/** Email sign-in, optional step 2: check a code the user typed. */
+export async function verifyEmailCode(email: string, token: string): Promise<Result<SessionUser>> {
+  if (!supabase) return { error: 'Sign-in is not set up yet.' };
+  const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
+  if (error || !data.user) return { error: error?.message ?? 'That code did not work.' };
+  return toSessionUser(data.user);
+}
+
+/**
+ * Placeholder for Sign in with Apple (iOS, phase 6): an anonymous account,
+ * which Supabase can later link to the Apple identity without losing data.
+ */
+export async function signInAnonymously(): Promise<Result<SessionUser>> {
+  if (!supabase) return { error: 'Sign-in is not set up yet.' };
   const { data, error } = await supabase.auth.signInAnonymously();
   if (error || !data.user) return { error: error?.message ?? 'Sign-in failed' };
-  return { userId: data.user.id };
+  return { ...toSessionUser(data.user), provider: 'apple' };
 }
 
 export async function accessToken(): Promise<string | undefined> {
@@ -82,6 +166,7 @@ export async function saveMeal(m: Meal) {
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return;
   await supabase.from('meals').insert({
+    id: m.id,
     user_id: auth.user.id,
     eaten_at: new Date(m.createdAt).toISOString(),
     title: m.title,
@@ -93,6 +178,62 @@ export async function saveMeal(m: Meal) {
     fat: m.totals.fat,
     items: m.items,
   });
+}
+
+/** The saved profile, or null if the user never finished onboarding. */
+export async function fetchProfile(): Promise<Profile | null> {
+  if (!supabase) return null;
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return null;
+  const { data } = await supabase
+    .from('profiles')
+    .select('name, sex, age, height_cm, weight_kg, activity, goal')
+    .eq('id', auth.user.id)
+    .single();
+  if (!data || data.age == null || data.height_cm == null || data.weight_kg == null || !data.goal) return null;
+  return {
+    name: data.name ?? '',
+    sex: data.sex,
+    age: data.age,
+    heightCm: Number(data.height_cm),
+    weightKg: Number(data.weight_kg),
+    activity: data.activity,
+    goal: data.goal,
+  };
+}
+
+/** The user's meals, newest first (last 365 days). */
+export async function fetchMeals(): Promise<Meal[]> {
+  if (!supabase) return [];
+  const since = new Date(Date.now() - 365 * 86400_000).toISOString();
+  const { data } = await supabase
+    .from('meals')
+    .select('id, eaten_at, title, kcal, kcal_low, kcal_high, protein, carbs, fat, items')
+    .gte('eaten_at', since)
+    .order('eaten_at', { ascending: false });
+  return (data ?? []).map((r) => ({
+    id: r.id,
+    createdAt: new Date(r.eaten_at).getTime(),
+    title: r.title,
+    items: r.items ?? [],
+    totals: { kcal: Number(r.kcal), protein: Number(r.protein ?? 0), carbs: Number(r.carbs ?? 0), fat: Number(r.fat ?? 0) },
+    kcalLow: Number(r.kcal_low ?? r.kcal),
+    kcalHigh: Number(r.kcal_high ?? r.kcal),
+  }));
+}
+
+export async function deleteMeal(id: string) {
+  if (!supabase) return;
+  await supabase.from('meals').delete().eq('id', id);
+}
+
+/** Permanently delete the account and all its data, then sign out. */
+export async function deleteAccount(): Promise<Result<true>> {
+  if (!supabase) return true;
+  const { error } = await supabase.rpc('delete_my_account');
+  if (error) return { error: error.message };
+  await supabase.auth.signOut();
+  return true;
 }
 
 export async function signOut() {

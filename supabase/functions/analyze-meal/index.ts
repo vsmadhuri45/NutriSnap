@@ -10,7 +10,8 @@
 //    nutrition table.
 // 3. Deducts one scan only after a successful analysis.
 //
-// Secrets: ANTHROPIC_API_KEY (set with `supabase secrets set`, never in the app).
+// Secrets: ANTHROPIC_API_KEY (Supabase dashboard > Edge Functions > Secrets, or
+// `supabase secrets set`; never in the app).
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
 
 import Anthropic from 'npm:@anthropic-ai/sdk@1.11.0';
@@ -18,7 +19,49 @@ import { betaZodOutputFormat } from 'npm:@anthropic-ai/sdk@1.11.0/helpers/beta/z
 import { createClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { z } from 'npm:zod@4.6.7';
 
-import foods from '../_shared/foods.json' with { type: 'json' };
+// Food catalog the model picks from. Kept in this file so the function is a
+// single file that can be pasted into the Supabase dashboard editor.
+// Must match the ids in src/lib/nutrition-db.ts.
+const foods = [
+  {"id": "rice_steamed", "name": "Steamed rice", "serving": 150, "servingLabel": "1 cup", "unit": "g"},
+  {"id": "rice_jeera", "name": "Jeera rice", "serving": 150, "servingLabel": "1 cup", "unit": "g"},
+  {"id": "biryani_chicken", "name": "Chicken biryani", "serving": 250, "servingLabel": "1 plate", "unit": "g"},
+  {"id": "roti", "name": "Roti / chapati", "serving": 40, "servingLabel": "1 roti", "unit": "g"},
+  {"id": "paratha_aloo", "name": "Aloo paratha", "serving": 120, "servingLabel": "1 paratha", "unit": "g"},
+  {"id": "dal_tadka", "name": "Dal tadka", "serving": 180, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "rajma", "name": "Rajma curry", "serving": 180, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "chole", "name": "Chole", "serving": 180, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "paneer_butter_masala", "name": "Paneer butter masala", "serving": 180, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "palak_paneer", "name": "Palak paneer", "serving": 180, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "chicken_curry", "name": "Chicken curry", "serving": 200, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "butter_chicken", "name": "Butter chicken", "serving": 200, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "aloo_sabzi", "name": "Aloo sabzi", "serving": 150, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "mixed_veg", "name": "Mixed veg sabzi", "serving": 150, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "idli", "name": "Idli", "serving": 40, "servingLabel": "1 idli", "unit": "g"},
+  {"id": "dosa_plain", "name": "Plain dosa", "serving": 90, "servingLabel": "1 dosa", "unit": "g"},
+  {"id": "dosa_masala", "name": "Masala dosa", "serving": 180, "servingLabel": "1 dosa", "unit": "g"},
+  {"id": "sambar", "name": "Sambar", "serving": 150, "servingLabel": "1 bowl", "unit": "g"},
+  {"id": "coconut_chutney", "name": "Coconut chutney", "serving": 30, "servingLabel": "2 tbsp", "unit": "g"},
+  {"id": "poha", "name": "Poha", "serving": 180, "servingLabel": "1 plate", "unit": "g"},
+  {"id": "upma", "name": "Upma", "serving": 180, "servingLabel": "1 plate", "unit": "g"},
+  {"id": "samosa", "name": "Samosa", "serving": 70, "servingLabel": "1 samosa", "unit": "g"},
+  {"id": "curd", "name": "Curd / dahi", "serving": 100, "servingLabel": "1 small bowl", "unit": "g"},
+  {"id": "salad_green", "name": "Green salad", "serving": 80, "servingLabel": "1 side", "unit": "g"},
+  {"id": "gulab_jamun", "name": "Gulab jamun", "serving": 50, "servingLabel": "1 piece", "unit": "g"},
+  {"id": "masala_chai", "name": "Masala chai (milk, sugar)", "serving": 150, "servingLabel": "1 cup", "unit": "ml"},
+  {"id": "egg_boiled", "name": "Boiled egg", "serving": 50, "servingLabel": "1 egg", "unit": "g"},
+  {"id": "omelette", "name": "Omelette", "serving": 120, "servingLabel": "2 eggs", "unit": "g"},
+  {"id": "chicken_grilled", "name": "Grilled chicken breast", "serving": 150, "servingLabel": "1 breast", "unit": "g"},
+  {"id": "bread_white", "name": "White bread", "serving": 30, "servingLabel": "1 slice", "unit": "g"},
+  {"id": "pasta_tomato", "name": "Pasta in tomato sauce", "serving": 250, "servingLabel": "1 plate", "unit": "g"},
+  {"id": "pizza_cheese", "name": "Cheese pizza", "serving": 107, "servingLabel": "1 slice", "unit": "g"},
+  {"id": "burger", "name": "Burger", "serving": 200, "servingLabel": "1 burger", "unit": "g"},
+  {"id": "fries", "name": "French fries", "serving": 117, "servingLabel": "1 medium", "unit": "g"},
+  {"id": "banana", "name": "Banana", "serving": 118, "servingLabel": "1 medium", "unit": "g"},
+  {"id": "apple", "name": "Apple", "serving": 180, "servingLabel": "1 medium", "unit": "g"},
+  {"id": "oil", "name": "Cooking oil", "serving": 5, "servingLabel": "1 tsp", "unit": "g"},
+  {"id": "ghee", "name": "Ghee", "serving": 5, "servingLabel": "1 tsp", "unit": "g"}
+];
 
 const MODEL = 'claude-opus-5-5';
 
@@ -57,7 +100,9 @@ Catalog:
 ${catalog}`;
 
 const anthropic = new Anthropic();
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+const VERSION = 'analyze-meal v4';
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -65,26 +110,37 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+const json = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify({ ...body, version: VERSION }), {
+    status,
+    headers: { ...CORS, 'Content-Type': 'application/json' },
+  });
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  // Who is calling?
-  const token = req.headers.get('Authorization')?.replace('Bearer ', '');
-  const { data: auth } = await admin.auth.getUser(token ?? '');
+  // Who is calling? Read their profile as that user (same access the app has),
+  // so database grants for the service role can't hide the row.
+  const token = req.headers.get('Authorization')?.replace('Bearer ', '') ?? '';
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? req.headers.get('apikey') ?? '';
+  const asUser = createClient(SUPABASE_URL, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false },
+  });
+  const { data: auth } = await asUser.auth.getUser(token);
   const user = auth?.user;
   if (!user) return json({ error: 'unauthorized' }, 401);
 
   // Can they scan?
-  const { data: profile } = await admin
+  const { data: profile, error: profileError } = await asUser
     .from('profiles')
     .select('free_scans_left, scan_credits, lifetime_unlocked')
     .eq('id', user.id)
-    .single();
-  const canScan = profile && (profile.free_scans_left > 0 || (profile.lifetime_unlocked && profile.scan_credits > 0));
+    .maybeSingle();
+  if (profileError) return json({ error: 'profile_read_failed', detail: profileError.message }, 500);
+  if (!profile) return json({ error: 'no_profile', detail: `No profile row for ${user.id}` }, 402);
+  const canScan = profile.free_scans_left > 0 || (profile.lifetime_unlocked && profile.scan_credits > 0);
   if (!canScan) return json({ error: 'no_scans_left' }, 402);
 
   const { image, mediaType } = (await req.json()) as { image?: string; mediaType?: string };
@@ -133,7 +189,8 @@ Deno.serve(async (req) => {
     }));
 
   // Charge one scan only after a good result.
-  await admin.rpc('consume_scan', { uid: user.id });
+  const { error: chargeError } = await admin.rpc('consume_scan', { uid: user.id });
+  if (chargeError) console.error('consume_scan failed', chargeError.message);
 
-  return json({ title: parsed.title, items });
+  return json({ title: parsed.title, items, ...(chargeError ? { warning: `charge_failed: ${chargeError.message}` } : {}) });
 });

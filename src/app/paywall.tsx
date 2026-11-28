@@ -68,7 +68,7 @@ export default function Paywall() {
             <View style={{ alignItems: 'center', gap: 6 }}>
               <T variant="caption" tone="tertiary">
                 {backendEnabled
-                  ? 'Test mode: purchases are simulated and not saved to your account yet'
+                  ? 'Test mode: purchases are simulated and do not add real scans yet'
                   : 'One-time payment through the App Store or Google Play'}
               </T>
               <Tap onPress={restore}>
@@ -105,7 +105,7 @@ export default function Paywall() {
           </Animated.View>
           <View style={{ alignItems: 'center', gap: Spacing.two }}>
             <T variant="title" style={{ textAlign: 'center' }}>
-              Morsel for life
+              NutriSnap for life
             </T>
             <T tone="secondary" style={{ textAlign: 'center', maxWidth: 320 }}>
               {state.freeScansLeft > 0

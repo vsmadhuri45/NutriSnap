@@ -1,6 +1,6 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
-import { Alert, Platform, TextInput, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Platform, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 
 import { CameraIcon, CheckIcon, FlameIcon, SparkIcon } from '@/components/icons';
@@ -8,7 +8,16 @@ import { Screen } from '@/components/screen';
 import { Button, Card, Chip, Row, T, Tap, haptic, kcal } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { signIn as backendSignIn } from '@/lib/backend';
+import { finishSignIn } from '@/lib/auth';
+import {
+  backendEnabled,
+  currentUser,
+  sendEmailCode,
+  signInAnonymously,
+  signInWithGoogle,
+  verifyEmailCode,
+  type SessionUser,
+} from '@/lib/backend';
 import { computeTargets, type Activity, type GoalType, type Profile, type Sex } from '@/lib/goals';
 import { useStore } from '@/lib/store';
 
@@ -16,7 +25,9 @@ type Step = 'welcome' | 'goal' | 'body' | 'plan' | 'signin';
 
 export default function Onboarding() {
   const { state, dispatch } = useStore();
-  const [step, setStep] = useState<Step>(state.profile ? 'signin' : 'welcome');
+  // Signed in but no profile (returning on a new device with no saved plan): fill in the plan.
+  // Profile but not signed in (came back from Google, or sign-in failed): sign in.
+  const [step, setStep] = useState<Step>(state.user ? 'goal' : state.profile ? 'signin' : 'welcome');
   const [p, setP] = useState<Profile>(
     state.profile ?? {
       name: '',
@@ -31,36 +42,53 @@ export default function Onboarding() {
 
   const finishProfile = () => {
     dispatch({ type: 'setProfile', profile: p });
-    setStep('signin');
+    if (state.user) router.replace('/');
+    else setStep('signin');
   };
 
-  const signIn = async (provider: 'apple' | 'google') => {
-    // Supabase session (anonymous until Apple/Google providers are set up);
-    // it refreshes silently, so the user signs in once.
-    const res = await backendSignIn();
-    if (res && 'error' in res) {
-      Alert.alert('Could not sign in', res.error);
-      return;
-    }
+  /** Called by the sign-in screen once any method has produced a session. */
+  const onSignedIn = async (user: SessionUser) => {
     haptic('success');
-    dispatch({ type: 'signIn', user: { id: res?.userId ?? `local-${Date.now()}`, name: p.name || 'You', provider } });
-    // Save the profile now that there is an account to save it to.
+    const hasProfile = await finishSignIn(dispatch, user, state.profile);
+    if (hasProfile) router.replace('/');
+    else setStep('goal');
+  };
+
+  // If a sign-in already finished elsewhere (for example Google or an email
+  // link sent the browser back to "/" instead of /auth-callback, and the
+  // Supabase client swapped the ?code= itself), pick that session up.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (state.user || picked.current) return;
+    currentUser().then((u) => {
+      if (u && !picked.current) {
+        picked.current = true;
+        onSignedIn(u);
+      }
+    });
+    // Only on first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Demo mode (no Supabase): keep everything on this device. */
+  const onDemo = (provider: 'apple' | 'google' | 'email') => {
+    dispatch({ type: 'signIn', user: { id: `local-${Date.now()}`, name: p.name || 'You', provider } });
     dispatch({ type: 'setProfile', profile: p });
     router.replace('/');
   };
 
   return (
     <Animated.View key={step} entering={FadeIn.duration(250)} exiting={FadeOut.duration(150)} style={{ flex: 1 }}>
-      {step === 'welcome' && <Welcome onNext={() => setStep('goal')} />}
+      {step === 'welcome' && <Welcome onNext={() => setStep('goal')} onSignIn={() => setStep('signin')} />}
       {step === 'goal' && <GoalStep p={p} setP={setP} onNext={() => setStep('body')} />}
       {step === 'body' && <BodyStep p={p} setP={setP} onNext={() => setStep('plan')} />}
       {step === 'plan' && <PlanStep p={p} onNext={finishProfile} onBack={() => setStep('body')} />}
-      {step === 'signin' && <SignIn onSignIn={signIn} />}
+      {step === 'signin' && <SignIn onSignedIn={onSignedIn} onDemo={onDemo} />}
     </Animated.View>
   );
 }
 
-function Welcome({ onNext }: { onNext: () => void }) {
+function Welcome({ onNext, onSignIn }: { onNext: () => void; onSignIn: () => void }) {
   const c = useTheme();
   const features = [
     { icon: <CameraIcon color={c.accent} />, title: 'Snap your plate', body: 'Every food on it, recognised in seconds.' },
@@ -68,7 +96,14 @@ function Welcome({ onNext }: { onNext: () => void }) {
     { icon: <CheckIcon color={c.accent} />, title: 'Fix anything in a tap', body: 'Adjust portions or answer one quick question.' },
   ];
   return (
-    <Screen scroll={false} footer={<Button title="Get started" onPress={onNext} />}>
+    <Screen
+      scroll={false}
+      footer={
+        <>
+          <Button title="Get started" onPress={onNext} />
+          <Button title="I already have an account" variant="ghost" onPress={onSignIn} />
+        </>
+      }>
       <View style={{ flex: 1, justifyContent: 'center', gap: Spacing.five }}>
         <Animated.View entering={FadeInDown.duration(500)} style={{ gap: Spacing.three }}>
           <View
@@ -86,7 +121,7 @@ function Welcome({ onNext }: { onNext: () => void }) {
             Know what{'\n'}you eat.
           </T>
           <T variant="body" tone="secondary" style={{ fontSize: 18, lineHeight: 26 }}>
-            Point your camera at any meal. Morsel works out the calories and macros for you.
+            Point your camera at any meal. NutriSnap works out the calories and macros for you.
           </T>
         </Animated.View>
         <View style={{ gap: Spacing.three }}>
@@ -330,24 +365,164 @@ function PlanStep({ p, onNext, onBack }: { p: Profile; onNext: () => void; onBac
         ))}
       </Row>
       <T variant="caption" tone="tertiary">
-        Estimated with the Mifflin-St Jeor formula. Morsel is not medical advice; check with a doctor or dietitian for
+        Estimated with the Mifflin-St Jeor formula. NutriSnap is not medical advice; check with a doctor or dietitian for
         medical conditions, pregnancy or eating disorders.
       </T>
     </Screen>
   );
 }
 
-function SignIn({ onSignIn }: { onSignIn: (p: 'apple' | 'google') => void }) {
+type SignInMode = 'choose' | 'email' | 'sent' | 'code';
+
+/** Turn raw network and auth errors into something a person can act on. */
+function friendly(msg: string) {
+  if (/failed to fetch|network/i.test(msg)) return "Can't reach the server. Check your connection and try again.";
+  if (/expired|invalid/i.test(msg) && /token|otp|code/i.test(msg)) return 'That code is wrong or has expired. Request a new one.';
+  if (/rate limit|too many/i.test(msg)) return 'Too many attempts. Wait a minute and try again.';
+  return msg;
+}
+
+function SignIn({
+  onSignedIn,
+  onDemo,
+}: {
+  onSignedIn: (u: SessionUser) => Promise<void>;
+  onDemo: (provider: 'apple' | 'google' | 'email') => void;
+}) {
   const c = useTheme();
+  const [mode, setMode] = useState<SignInMode>('choose');
+  const [email, setEmail] = useState('');
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState<null | 'google' | 'apple' | 'email'>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const run = async (kind: 'google' | 'apple' | 'email', fn: () => Promise<void>) => {
+    setError(null);
+    setBusy(kind);
+    try {
+      await fn();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const google = () =>
+    run('google', async () => {
+      if (!backendEnabled) return onDemo('google');
+      const r = await signInWithGoogle();
+      if (r === 'redirecting') return; // the browser is on its way to Google
+      if ('error' in r) return setError(r.error);
+      await onSignedIn(r);
+    });
+
+  const apple = () =>
+    run('apple', async () => {
+      if (!backendEnabled) return onDemo('apple');
+      const r = await signInAnonymously();
+      if ('error' in r) return setError(r.error);
+      await onSignedIn(r);
+    });
+
+  const validEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const sendCode = () =>
+    run('email', async () => {
+      if (!backendEnabled) return onDemo('email');
+      const r = await sendEmailCode(email.trim().toLowerCase());
+      if (r !== true) return setError(r.error);
+      setCode('');
+      setMode('sent');
+    });
+
+  const checkCode = () =>
+    run('email', async () => {
+      const r = await verifyEmailCode(email.trim().toLowerCase(), code.trim());
+      if ('error' in r) return setError(r.error);
+      await onSignedIn(r);
+    });
+
+  const input = (props: React.ComponentProps<typeof TextInput>) => (
+    <TextInput
+      placeholderTextColor={c.textTertiary}
+      {...props}
+      style={[
+        {
+          height: 56,
+          borderRadius: Radius.pill,
+          backgroundColor: c.cardAlt,
+          paddingHorizontal: Spacing.four,
+          fontSize: 17,
+          color: c.text,
+        },
+        Platform.OS === 'web' ? ({ outlineStyle: 'none' } as object) : null,
+        props.style,
+      ]}
+    />
+  );
+
+  const footer =
+    mode === 'choose' ? (
+      <>
+        {Platform.OS === 'ios' && (
+          <Button title="Continue with Apple" variant="dark" loading={busy === 'apple'} disabled={!!busy} onPress={apple} />
+        )}
+        <Button title="Continue with Google" variant="secondary" loading={busy === 'google'} disabled={!!busy} onPress={google} />
+        <Button title="Continue with email" variant="secondary" disabled={!!busy} onPress={() => setMode('email')} />
+      </>
+    ) : mode === 'email' ? (
+      <>
+        {input({
+          value: email,
+          onChangeText: setEmail,
+          placeholder: 'you@example.com',
+          autoFocus: true,
+          autoCapitalize: 'none',
+          autoComplete: 'email',
+          keyboardType: 'email-address',
+          inputMode: 'email',
+          onSubmitEditing: () => validEmail && sendCode(),
+        })}
+        <Button title="Email me a sign-in link" loading={busy === 'email'} disabled={!validEmail || !!busy} onPress={sendCode} />
+        <Button title="Back" variant="ghost" disabled={!!busy} onPress={() => setMode('choose')} />
+      </>
+    ) : mode === 'sent' ? (
+      <>
+        <Button title="Send it again" variant="secondary" loading={busy === 'email'} disabled={!!busy} onPress={sendCode} />
+        <Button title="I have a code instead" variant="ghost" disabled={!!busy} onPress={() => setMode('code')} />
+        <Button title="Use a different email" variant="ghost" disabled={!!busy} onPress={() => setMode('email')} />
+      </>
+    ) : (
+      <>
+        {input({
+          value: code,
+          onChangeText: (t) => setCode(t.replace(/\D/g, '').slice(0, 8)),
+          placeholder: '6-digit code',
+          autoFocus: true,
+          autoComplete: 'one-time-code',
+          keyboardType: 'number-pad',
+          inputMode: 'numeric',
+          style: { letterSpacing: 4, textAlign: 'center', fontSize: 22, fontWeight: '700' },
+          onSubmitEditing: () => code.length >= 6 && checkCode(),
+        })}
+        <Button title="Sign in" loading={busy === 'email'} disabled={code.length < 6 || !!busy} onPress={checkCode} />
+        <Button title="Use a different email" variant="ghost" disabled={!!busy} onPress={() => setMode('email')} />
+      </>
+    );
+
   return (
     <Screen
       scroll={false}
       footer={
         <>
-          <Button title="Continue with Apple" variant="dark" onPress={() => onSignIn('apple')} />
-          <Button title="Continue with Google" variant="secondary" onPress={() => onSignIn('google')} />
+          {error && (
+            <T variant="caption" style={{ color: c.danger, textAlign: 'center' }}>
+              {friendly(error)}
+            </T>
+          )}
+          {footer}
           <T variant="caption" tone="tertiary" style={{ textAlign: 'center', marginTop: Spacing.two }}>
-            Sign in once. Your meals and purchases stay with your account on any phone.
+            Sign in once. Your meals and purchases stay with your account on any device.
           </T>
         </>
       }>
@@ -364,10 +539,14 @@ function SignIn({ onSignIn }: { onSignIn: (p: 'apple' | 'google') => void }) {
           <SparkIcon color={c.onAccent} size={34} />
         </View>
         <T variant="title" style={{ fontSize: 36, lineHeight: 40 }}>
-          Save your plan
+          {mode === 'sent' || mode === 'code' ? 'Check your email' : 'Save your plan'}
         </T>
         <T tone="secondary" style={{ fontSize: 17, lineHeight: 24 }}>
-          Create your account to keep your goals, meal history and scan credits safe.
+          {mode === 'sent'
+            ? `We sent a sign-in link to ${email.trim()}. Open it on this ${Platform.OS === 'web' ? 'device, in this browser' : 'phone'}. It can take a minute to arrive, so check spam too.`
+            : mode === 'code'
+              ? `Type the code from the email we sent to ${email.trim()}.`
+              : 'Sign in to keep your goals, meal history and scan credits safe.'}
         </T>
       </View>
     </Screen>
