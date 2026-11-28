@@ -100,7 +100,9 @@ Catalog:
 ${catalog}`;
 
 const anthropic = new Anthropic();
-const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
+const VERSION = 'analyze-meal v4';
+const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
+const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -108,26 +110,37 @@ const CORS = {
   'Access-Control-Allow-Methods': 'POST, OPTIONS',
 };
 
-const json = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } });
+const json = (body: Record<string, unknown>, status = 200) =>
+  new Response(JSON.stringify({ ...body, version: VERSION }), {
+    status,
+    headers: { ...CORS, 'Content-Type': 'application/json' },
+  });
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
 
-  // Who is calling?
-  const token = req.headers.get('Authorization')?.replace('Bearer ', '');
-  const { data: auth } = await admin.auth.getUser(token ?? '');
+  // Who is calling? Read their profile as that user (same access the app has),
+  // so database grants for the service role can't hide the row.
+  const token = req.headers.get('Authorization')?.replace('Bearer ', '') ?? '';
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? req.headers.get('apikey') ?? '';
+  const asUser = createClient(SUPABASE_URL, anonKey, {
+    global: { headers: { Authorization: `Bearer ${token}` } },
+    auth: { persistSession: false },
+  });
+  const { data: auth } = await asUser.auth.getUser(token);
   const user = auth?.user;
   if (!user) return json({ error: 'unauthorized' }, 401);
 
   // Can they scan?
-  const { data: profile } = await admin
+  const { data: profile, error: profileError } = await asUser
     .from('profiles')
     .select('free_scans_left, scan_credits, lifetime_unlocked')
     .eq('id', user.id)
-    .single();
-  const canScan = profile && (profile.free_scans_left > 0 || (profile.lifetime_unlocked && profile.scan_credits > 0));
+    .maybeSingle();
+  if (profileError) return json({ error: 'profile_read_failed', detail: profileError.message }, 500);
+  if (!profile) return json({ error: 'no_profile', detail: `No profile row for ${user.id}` }, 402);
+  const canScan = profile.free_scans_left > 0 || (profile.lifetime_unlocked && profile.scan_credits > 0);
   if (!canScan) return json({ error: 'no_scans_left' }, 402);
 
   const { image, mediaType } = (await req.json()) as { image?: string; mediaType?: string };
@@ -176,7 +189,8 @@ Deno.serve(async (req) => {
     }));
 
   // Charge one scan only after a good result.
-  await admin.rpc('consume_scan', { uid: user.id });
+  const { error: chargeError } = await admin.rpc('consume_scan', { uid: user.id });
+  if (chargeError) console.error('consume_scan failed', chargeError.message);
 
-  return json({ title: parsed.title, items });
+  return json({ title: parsed.title, items, ...(chargeError ? { warning: `charge_failed: ${chargeError.message}` } : {}) });
 });

@@ -44,6 +44,7 @@ drop policy if exists "own profile update" on public.profiles;
 create policy "own profile update" on public.profiles for update using (auth.uid() = id) with check (auth.uid() = id);
 revoke insert, update, delete on public.profiles from anon, authenticated;
 grant select on public.profiles to authenticated;
+grant select, insert, update, delete on public.profiles to service_role;
 grant update (name, sex, age, height_cm, weight_kg, activity, goal, target_kcal) on public.profiles to authenticated;
 
 drop policy if exists "own meals" on public.meals;
@@ -71,6 +72,7 @@ language sql security definer set search_path = public as $$
   where id = uid;
 $$;
 revoke execute on function public.consume_scan(uuid) from public, anon, authenticated;
+grant execute on function public.consume_scan(uuid) to service_role;
 
 create or replace function public.grant_purchase(uid uuid, product text) returns void
 language plpgsql security definer set search_path = public as $$
@@ -86,6 +88,7 @@ begin
   end if;
 end $$;
 revoke execute on function public.grant_purchase(uuid, text) from public, anon, authenticated;
+grant execute on function public.grant_purchase(uuid, text) to service_role;
 
 create or replace function public.delete_my_account() returns void
 language plpgsql security definer set search_path = public as $$
