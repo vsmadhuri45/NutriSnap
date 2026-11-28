@@ -8,6 +8,7 @@ import { Card, Row, T, Tap, kcal } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { backendEnabled, deleteAccount } from '@/lib/backend';
+import { setupProblem } from '@/lib/supabase';
 import { restorePurchases } from '@/lib/purchases';
 import { useStore } from '@/lib/store';
 
@@ -120,7 +121,7 @@ export default function Profile() {
       </Card>
 
       <T variant="caption" tone="tertiary" style={{ marginTop: Spacing.two }}>
-        Calorie values are estimates for general wellness tracking and are not medical advice. Morsel v0.3.{backendEnabled ? '' : ' Demo mode: not connected to Supabase, data stays on this device.'}
+        Calorie values are estimates for general wellness tracking and are not medical advice. Morsel v0.3.{' '}{backendEnabled ? 'Connected to Supabase.' : `Demo mode: not connected. ${setupProblem()}`}
       </T>
     </Screen>
   );
