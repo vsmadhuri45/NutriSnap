@@ -34,6 +34,8 @@ export default function Scan() {
   const c = useTheme();
   const { state, dispatch } = useStore();
   const [busy, setBusy] = useState<string | null>(null);
+  // Last scan problem, shown on screen so a tester can screenshot it.
+  const [problem, setProblem] = useState<string | null>(null);
   const available = scansAvailable(state);
 
   const ensureCanScan = () => {
@@ -65,6 +67,7 @@ export default function Scan() {
     if (result.canceled || !result.assets?.[0]) return;
     const asset = result.assets[0];
     setBusy(asset.uri);
+    setProblem(null);
     try {
       const web = await webJpeg(asset.uri);
       const analysis = await analyzeMeal({
@@ -85,6 +88,18 @@ export default function Scan() {
     } catch (e) {
       haptic('warning');
       const code = e instanceof AnalyzeError ? e.code : 'network';
+      setProblem(
+        [
+          `Scan failed: ${code}`,
+          e instanceof AnalyzeError && e.status ? `HTTP ${e.status}` : null,
+          e instanceof AnalyzeError && e.detail ? e.detail : null,
+          !(e instanceof AnalyzeError) && e instanceof Error ? e.message : null,
+          `Scans in app: ${available}`,
+          new Date().toLocaleTimeString(),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      );
       if (code === 'no_scans_left' && available > 0) {
         // The app thinks there are scans but the server disagrees: usually the
         // account has no profile row yet (database setup not run).
@@ -184,6 +199,21 @@ export default function Scan() {
         icon={<ImageIcon color={c.text} size={20} />}
         onPress={() => pick('library')}
       />
+
+      {problem && (
+        <Card style={{ borderColor: c.danger, gap: 4 }}>
+          <T variant="label" style={{ color: c.danger }}>
+            Something went wrong (you were not charged)
+          </T>
+          <T variant="caption" tone="secondary" selectable>
+            {problem}
+          </T>
+        </Card>
+      )}
+
+      <T variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
+        Build {(process.env.EXPO_PUBLIC_BUILD_SHA ?? 'local').slice(0, 7)}
+      </T>
 
       <Card style={{ gap: Spacing.two + 4 }}>
         <T variant="label">For the most accurate count</T>

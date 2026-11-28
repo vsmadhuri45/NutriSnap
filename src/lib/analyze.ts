@@ -62,9 +62,14 @@ export async function analyzeMeal(params: {
       body: JSON.stringify({ image: params.base64, mediaType: params.mediaType ?? 'image/jpeg' }),
     });
     if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      const text = await res.text().catch(() => '');
+      let body: { error?: string; message?: string; msg?: string } = {};
+      try {
+        body = JSON.parse(text);
+      } catch {}
       // 404 = the analyze-meal function isn't deployed yet.
-      throw new AnalyzeError(body.error ?? (res.status === 404 ? 'function_not_deployed' : `http_${res.status}`));
+      const code = body.error ?? (res.status === 404 ? 'function_not_deployed' : `http_${res.status}`);
+      throw new AnalyzeError(code, res.status, (body.message ?? body.msg ?? text).slice(0, 200));
     }
     const data = (await res.json()) as Omit<MealAnalysis, 'questions' | 'demo'>;
     const items = data.items.filter((i) => getFood(i.foodId));
@@ -75,7 +80,11 @@ export async function analyzeMeal(params: {
 }
 
 export class AnalyzeError extends Error {
-  constructor(public code: string) {
+  constructor(
+    public code: string,
+    public status?: number,
+    public detail?: string,
+  ) {
     super(code);
   }
 }
