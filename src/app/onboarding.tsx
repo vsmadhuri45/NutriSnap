@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform, TextInput, View } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 
@@ -11,6 +11,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { finishSignIn } from '@/lib/auth';
 import {
   backendEnabled,
+  currentUser,
   sendEmailCode,
   signInAnonymously,
   signInWithGoogle,
@@ -52,6 +53,22 @@ export default function Onboarding() {
     if (hasProfile) router.replace('/');
     else setStep('goal');
   };
+
+  // If a sign-in already finished elsewhere (for example Google or an email
+  // link sent the browser back to "/" instead of /auth-callback, and the
+  // Supabase client swapped the ?code= itself), pick that session up.
+  const picked = useRef(false);
+  useEffect(() => {
+    if (state.user || picked.current) return;
+    currentUser().then((u) => {
+      if (u && !picked.current) {
+        picked.current = true;
+        onSignedIn(u);
+      }
+    });
+    // Only on first load.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   /** Demo mode (no Supabase): keep everything on this device. */
   const onDemo = (provider: 'apple' | 'google' | 'email') => {
