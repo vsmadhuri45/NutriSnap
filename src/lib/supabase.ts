@@ -34,6 +34,9 @@ export const ANALYZE_URL =
       ? `${url.replace(/\/$/, '')}/functions/v1/analyze-meal`
       : undefined;
 
+/** Payments function (Razorpay orders and verification), derived from the project URL. */
+export const PAYMENTS_URL = supabase && url ? `${url.replace(/\/$/, '')}/functions/v1/payments` : undefined;
+
 // Keep the session fresh only while the app is open (Supabase's recommended setup for React Native).
 if (supabase && Platform.OS !== 'web') {
   AppState.addEventListener('change', (s) => {

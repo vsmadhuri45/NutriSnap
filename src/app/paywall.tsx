@@ -16,10 +16,11 @@ import {
   buyCredits,
   buyLifetime,
   formatInr,
+  paymentNote,
   restorePurchases,
   type CreditPack,
+  type PurchaseResult,
 } from '@/lib/purchases';
-import { backendEnabled } from '@/lib/backend';
 import { useStore } from '@/lib/store';
 
 const PERKS = [
@@ -35,29 +36,62 @@ export default function Paywall() {
   const [busy, setBusy] = useState<string | null>(null);
   const [pack, setPack] = useState<CreditPack>(CREDIT_PACKS[1]);
 
+  const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
+
+  /** Apply a purchase result: server balance when connected, local in demo mode. */
+  const finish = (r: PurchaseResult, demo: () => void, thanks: string) => {
+    if (r.status === 'cancelled') return false;
+    if (r.status === 'error') {
+      haptic('warning');
+      setMessage({ tone: 'error', text: r.message });
+      return false;
+    }
+    if (r.account) dispatch({ type: 'setAccount', account: r.account });
+    else demo();
+    haptic('success');
+    setMessage({ tone: 'success', text: thanks });
+    return true;
+  };
+
   const unlock = async () => {
     setBusy('lifetime');
-    await buyLifetime();
-    dispatch({ type: 'unlock' });
-    haptic('success');
+    setMessage(null);
+    const r = await buyLifetime();
+    finish(r, () => dispatch({ type: 'unlock' }), 'Payment received. NutriSnap is unlocked for life. Thank you!');
     setBusy(null);
   };
 
   const buy = async () => {
     setBusy('credits');
+    setMessage(null);
     const r = await buyCredits(pack);
-    dispatch({ type: 'addCredits', scans: r.scans });
-    haptic('success');
+    const ok = finish(
+      r,
+      () => dispatch({ type: 'addCredits', scans: pack.scans }),
+      `Payment received. ${pack.scans} scans were added to your account.`,
+    );
     setBusy(null);
-    router.back();
+    if (ok) setTimeout(() => router.back(), 1400);
   };
 
   const restore = async () => {
     setBusy('restore');
+    setMessage(null);
     const r = await restorePurchases();
-    if (r.lifetime) dispatch({ type: 'unlock' });
+    if (r.account) dispatch({ type: 'setAccount', account: r.account });
+    setMessage(
+      r.lifetime
+        ? { tone: 'success', text: 'Lifetime unlock restored.' }
+        : { tone: 'error', text: 'No lifetime purchase found for this account.' },
+    );
     setBusy(null);
   };
+
+  const notice = message && (
+    <T variant="caption" tone={message.tone === 'error' ? 'accent' : 'secondary'} style={{ textAlign: 'center' }}>
+      {message.text}
+    </T>
+  );
 
   return (
     <Screen
@@ -66,10 +100,9 @@ export default function Paywall() {
           <>
             <Button title={`Unlock for ${formatInr(LIFETIME_PRICE_INR)}`} onPress={unlock} loading={busy === 'lifetime'} />
             <View style={{ alignItems: 'center', gap: 6 }}>
-              <T variant="caption" tone="tertiary">
-                {backendEnabled
-                  ? 'Test mode: purchases are simulated and do not add real scans yet'
-                  : 'One-time payment through the App Store or Google Play'}
+              {notice}
+              <T variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
+                {paymentNote()}
               </T>
               <Tap onPress={restore}>
                 <T variant="caption" tone="secondary" style={{ textDecorationLine: 'underline' }}>
@@ -79,11 +112,19 @@ export default function Paywall() {
             </View>
           </>
         ) : (
-          <Button
-            title={`Buy ${pack.scans} scans for ${formatInr(pack.priceInr)}`}
-            onPress={buy}
-            loading={busy === 'credits'}
-          />
+          <>
+            <Button
+              title={`Buy ${pack.scans} scans for ${formatInr(pack.priceInr)}`}
+              onPress={buy}
+              loading={busy === 'credits'}
+            />
+            <View style={{ alignItems: 'center', gap: 6 }}>
+              {notice}
+              <T variant="caption" tone="tertiary" style={{ textAlign: 'center' }}>
+                {paymentNote()}
+              </T>
+            </View>
+          </>
         )
       }>
       <Row style={{ justifyContent: 'flex-end' }}>
