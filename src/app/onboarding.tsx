@@ -355,7 +355,7 @@ function PlanStep({ p, onNext, onBack }: { p: Profile; onNext: () => void; onBac
   );
 }
 
-type SignInMode = 'choose' | 'email' | 'code';
+type SignInMode = 'choose' | 'email' | 'sent' | 'code';
 
 /** Turn raw network and auth errors into something a person can act on. */
 function friendly(msg: string) {
@@ -415,7 +415,7 @@ function SignIn({
       const r = await sendEmailCode(email.trim().toLowerCase());
       if (r !== true) return setError(r.error);
       setCode('');
-      setMode('code');
+      setMode('sent');
     });
 
   const checkCode = () =>
@@ -466,8 +466,14 @@ function SignIn({
           inputMode: 'email',
           onSubmitEditing: () => validEmail && sendCode(),
         })}
-        <Button title="Send code" loading={busy === 'email'} disabled={!validEmail || !!busy} onPress={sendCode} />
+        <Button title="Email me a sign-in link" loading={busy === 'email'} disabled={!validEmail || !!busy} onPress={sendCode} />
         <Button title="Back" variant="ghost" disabled={!!busy} onPress={() => setMode('choose')} />
+      </>
+    ) : mode === 'sent' ? (
+      <>
+        <Button title="Send it again" variant="secondary" loading={busy === 'email'} disabled={!!busy} onPress={sendCode} />
+        <Button title="I have a code instead" variant="ghost" disabled={!!busy} onPress={() => setMode('code')} />
+        <Button title="Use a different email" variant="ghost" disabled={!!busy} onPress={() => setMode('email')} />
       </>
     ) : (
       <>
@@ -516,12 +522,14 @@ function SignIn({
           <SparkIcon color={c.onAccent} size={34} />
         </View>
         <T variant="title" style={{ fontSize: 36, lineHeight: 40 }}>
-          {mode === 'code' ? 'Check your email' : 'Save your plan'}
+          {mode === 'sent' || mode === 'code' ? 'Check your email' : 'Save your plan'}
         </T>
         <T tone="secondary" style={{ fontSize: 17, lineHeight: 24 }}>
-          {mode === 'code'
-            ? `We sent a sign-in code to ${email.trim()}. It can take a minute to arrive.`
-            : 'Sign in to keep your goals, meal history and scan credits safe.'}
+          {mode === 'sent'
+            ? `We sent a sign-in link to ${email.trim()}. Open it on this ${Platform.OS === 'web' ? 'device, in this browser' : 'phone'}. It can take a minute to arrive, so check spam too.`
+            : mode === 'code'
+              ? `Type the code from the email we sent to ${email.trim()}.`
+              : 'Sign in to keep your goals, meal history and scan credits safe.'}
         </T>
       </View>
     </Screen>

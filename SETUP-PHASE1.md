@@ -38,22 +38,15 @@ Supabase → **Authentication → URL Configuration**:
 3. Copy the **Client ID** and **Client secret**.
 4. Supabase → **Authentication → Sign In / Providers → Google** → turn on, paste both → **Save**.
 
-## 5. Turn on email codes
+## 5. Turn on email sign-in
 
-1. Supabase → **Authentication → Sign In / Providers → Email**: make sure it is on.
-2. **Authentication → Emails → Templates → Magic Link**: replace the body with:
-
-   ```
-   <h2>Your Morsel sign-in code</h2>
-   <p>Enter this code in the app: <strong>{{ .Token }}</strong></p>
-   <p>It expires in 1 hour. If you didn't ask for it, ignore this email.</p>
-   ```
-
-3. Supabase's built-in email sender allows only a few emails an hour. That's fine for testing; before the beta (phase 5) we connect a proper sender such as Resend.
+1. Supabase → **Authentication → Sign In / Providers → Email**: make sure it is on, and **Enable magic links and email OTP** is on.
+2. Leave the email template as it is. The app works with Supabase's default "Your sign-in link" email: the link opens `/auth-callback` on the website and signs the person in. It must be opened in the same browser where they asked for it.
+3. Supabase's built-in sender allows only a few emails an hour, and its templates can't be edited on the free plan. Before the beta (phase 5) we connect a proper sender such as Resend; then the template can also include a typed code (`{{ .Token }}`), which the app already accepts under "I have a code instead".
 
 ## 6. Test (the phase 1 checklist)
 
 - [ ] Site opens on your phone browser and laptop
 - [ ] Sign in with Google, sign out, sign back in: your plan and meals are still there
-- [ ] Sign in with an email code on a second browser: same account works
+- [ ] Sign in with an email link on a second browser: same account works
 - [ ] "Delete account and data" removes the user from Supabase → Authentication → Users

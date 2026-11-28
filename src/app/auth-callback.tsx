@@ -1,18 +1,18 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { ActivityIndicator, Platform, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
 import { Button, T } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { finishSignIn } from '@/lib/auth';
-import { currentUser } from '@/lib/backend';
+import { currentUser, exchangeCode } from '@/lib/backend';
 import { useStore } from '@/lib/store';
 import { supabase } from '@/lib/supabase';
 
 /**
- * Google sends the browser back here (web). The Supabase client swaps the
+ * Google sign-in and email sign-in links come back here. The Supabase client swaps the
  * ?code= in the URL for a session on its own; this screen waits for that,
  * loads the account, and moves on.
  */
@@ -27,6 +27,7 @@ export default function AuthCallback() {
     return q.get('error_description') ?? h.get('error_description') ?? q.get('error') ?? null;
   });
   const done = useRef(false);
+  const { code } = useLocalSearchParams<{ code?: string }>();
 
   useEffect(() => {
     if (!supabase) {
@@ -37,6 +38,16 @@ export default function AuthCallback() {
 
     const finish = async () => {
       if (done.current) return;
+      // Phones: a sign-in link opened the app with ?code=; swap it here.
+      // (On the web the Supabase client does this itself.)
+      if (Platform.OS !== 'web' && code && !(await currentUser())) {
+        const r = await exchangeCode(code);
+        if ('error' in r) {
+          done.current = true;
+          setError(r.error);
+          return;
+        }
+      }
       const user = await currentUser();
       if (!user) return;
       done.current = true;

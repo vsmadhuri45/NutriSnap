@@ -75,14 +75,30 @@ export async function signInWithGoogle(): Promise<Result<SessionUser | 'redirect
   return toSessionUser(ex.data.user);
 }
 
-/** Email sign-in, step 1: send a one-time code to the address. */
+/**
+ * Email sign-in, step 1: email the user a sign-in link (Supabase's default
+ * email). The link opens /auth-callback, which finishes sign-in. If the email
+ * template is later changed to include {{ .Token }} (needs custom SMTP), the
+ * same email also carries a code that verifyEmailCode accepts.
+ */
 export async function sendEmailCode(email: string): Promise<Result<true>> {
   if (!supabase) return { error: 'Sign-in is not set up yet.' };
-  const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: true } });
+  const { error } = await supabase.auth.signInWithOtp({
+    email,
+    options: { shouldCreateUser: true, emailRedirectTo: redirectUrl() },
+  });
   return error ? { error: error.message } : true;
 }
 
-/** Email sign-in, step 2: check the code the user typed. */
+/** Native: finish sign-in from the ?code= in a link that opened the app. */
+export async function exchangeCode(code: string): Promise<Result<SessionUser>> {
+  if (!supabase) return { error: 'Sign-in is not set up yet.' };
+  const { data, error } = await supabase.auth.exchangeCodeForSession(code);
+  if (error || !data.user) return { error: error?.message ?? 'Sign-in failed.' };
+  return toSessionUser(data.user);
+}
+
+/** Email sign-in, optional step 2: check a code the user typed. */
 export async function verifyEmailCode(email: string, token: string): Promise<Result<SessionUser>> {
   if (!supabase) return { error: 'Sign-in is not set up yet.' };
   const { data, error } = await supabase.auth.verifyOtp({ email, token, type: 'email' });
