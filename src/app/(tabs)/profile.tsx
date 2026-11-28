@@ -45,8 +45,11 @@ export default function Profile() {
     setRestoring(true);
     const r = await restorePurchases();
     setRestoring(false);
-    if (r.lifetime) dispatch({ type: 'unlock' });
-    if (Platform.OS !== 'web') Alert.alert('Purchases restored', r.lifetime ? 'Lifetime unlock restored.' : 'No previous purchases found.');
+    if (r.account) dispatch({ type: 'setAccount', account: r.account });
+    else if (r.lifetime) dispatch({ type: 'unlock' });
+    const msg = r.lifetime ? 'Lifetime unlock restored.' : 'No lifetime purchase found for this account.';
+    if (Platform.OS === 'web') window.alert(msg);
+    else Alert.alert('Purchases', msg);
   };
 
   return (
