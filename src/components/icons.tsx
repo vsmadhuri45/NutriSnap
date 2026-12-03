@@ -181,3 +181,33 @@ export function ClockIcon({ size = 24, color, strokeWidth = 2 }: P) {
     </Svg>
   );
 }
+
+export function HeartIcon({ size = 24, color, strokeWidth = 2, filled = false }: P & { filled?: boolean }) {
+  return (
+    <Svg {...base(size)}>
+      <Path
+        d="M12 20s-7.5-4.4-7.5-10.1A4.2 4.2 0 0 1 8.7 5.6c1.4 0 2.6.7 3.3 1.8.7-1.1 1.9-1.8 3.3-1.8a4.2 4.2 0 0 1 4.2 4.3C19.5 15.6 12 20 12 20Z"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+        fill={filled ? color : 'none'}
+      />
+    </Svg>
+  );
+}
+
+export function WatchIcon({ size = 24, color, strokeWidth = 2 }: P) {
+  return (
+    <Svg {...base(size)}>
+      <Path
+        d="M9 6.5 9.6 3h4.8l.6 3.5M9 17.5l.6 3.5h4.8l.6-3.5"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path d="M8.5 6.5h7a2 2 0 0 1 2 2v7a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-7a2 2 0 0 1 2-2Z" stroke={color} strokeWidth={strokeWidth} />
+      <Path d="M12 9.5V12l1.5 1" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}

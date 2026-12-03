@@ -34,6 +34,7 @@ function Root() {
         <Stack.Screen name="add-food" options={{ presentation: 'modal' }} />
         <Stack.Screen name="meal/[id]" options={{ presentation: 'modal' }} />
         <Stack.Screen name="workout/[type]" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="devices" options={{ presentation: 'modal' }} />
       </Stack>
     </ThemeProvider>
   );

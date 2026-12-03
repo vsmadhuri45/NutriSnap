@@ -7,6 +7,7 @@ import { CalorieRing, MacroBar } from '@/components/charts';
 import { CameraIcon, PlusIcon } from '@/components/icons';
 import { MealRow } from '@/components/meal-row';
 import { LimitsCard } from '@/components/limits-card';
+import { VitalsCard } from '@/components/vitals-card';
 import { WaterCard } from '@/components/water-card';
 import { WorkoutCard } from '@/components/workout-card';
 import { Screen } from '@/components/screen';
@@ -77,6 +78,10 @@ export default function Today() {
 
       <Animated.View entering={FadeInDown.delay(70).duration(450)}>
         <WorkoutCard />
+      </Animated.View>
+
+      <Animated.View entering={FadeInDown.delay(75).duration(450)}>
+        <VitalsCard />
       </Animated.View>
 
       <Animated.View entering={FadeInDown.delay(80).duration(450)}>
