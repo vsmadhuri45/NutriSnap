@@ -2,10 +2,26 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 
 import type { MealAnalysis } from '@/lib/analyze';
-import { deleteMeal, fetchAccount, fetchWater, saveMeal, saveProfile, saveWater, signOut, updateMeal, type Account, type Provider } from '@/lib/backend';
+import {
+  deleteMeal,
+  deleteWorkout,
+  fetchAccount,
+  fetchWater,
+  fetchWorkouts,
+  saveMeal,
+  saveProfile,
+  saveWater,
+  saveWorkout,
+  saveWorkoutPlan,
+  signOut,
+  updateMeal,
+  type Account,
+  type Provider,
+} from '@/lib/backend';
 import { computeTargets, type Profile, type Targets } from '@/lib/goals';
 import { getFood, sumMacros, type Macros } from '@/lib/nutrition-db';
 import { FREE_TRIAL_SCANS } from '@/lib/purchases';
+import type { WorkoutLog, WorkoutPlan } from '@/lib/workouts';
 
 export type LoggedItem = {
   foodId: string;
@@ -43,6 +59,10 @@ type State = {
   meals: Meal[];
   /** Water drunk per day, in ml, keyed by local date (YYYY-MM-DD). */
   water: Record<string, number>;
+  /** The workout plan the user picked, if any. */
+  workoutPlan: WorkoutPlan | null;
+  /** Workouts marked done, newest first. */
+  workouts: WorkoutLog[];
   /** Result waiting on the results screen (not persisted). */
   pending: { analysis: MealAnalysis; imageUri: string } | null;
 };
@@ -57,6 +77,8 @@ const initial: State = {
   freeScansLeft: FREE_TRIAL_SCANS,
   meals: [],
   water: {},
+  workoutPlan: null,
+  workouts: [],
   pending: null,
 };
 
@@ -75,6 +97,10 @@ type Action =
   | { type: 'deleteMeal'; id: string }
   | { type: 'setWater'; day: string; ml: number }
   | { type: 'loadWater'; water: Record<string, number> }
+  | { type: 'setWorkoutPlan'; plan: WorkoutPlan | null }
+  | { type: 'logWorkout'; log: WorkoutLog }
+  | { type: 'deleteWorkout'; id: string }
+  | { type: 'loadWorkouts'; plan: WorkoutPlan | null; logs: WorkoutLog[] }
   | { type: 'reset' };
 
 function reducer(s: State, a: Action): State {
@@ -85,6 +111,8 @@ function reducer(s: State, a: Action): State {
       return {
         ...next,
         water: next.water ?? {},
+        workoutPlan: next.workoutPlan ?? null,
+        workouts: next.workouts ?? [],
         targets: next.profile ? computeTargets(next.profile) : next.targets,
         meals: (next.meals ?? []).map(withNutrients),
       };
@@ -129,6 +157,19 @@ function reducer(s: State, a: Action): State {
     case 'loadWater':
       // The server wins for any day it has; days only on this device stay.
       return { ...s, water: { ...s.water, ...a.water } };
+    case 'setWorkoutPlan':
+      return { ...s, workoutPlan: a.plan };
+    case 'logWorkout':
+      return { ...s, workouts: [a.log, ...s.workouts.filter((w) => w.id !== a.log.id)] };
+    case 'deleteWorkout':
+      return { ...s, workouts: s.workouts.filter((w) => w.id !== a.id) };
+    case 'loadWorkouts': {
+      // Server entries win; ones only on this device (saved before the
+      // table existed, or offline) stay.
+      const ids = new Set(a.logs.map((l) => l.id));
+      const merged = [...a.logs, ...s.workouts.filter((w) => !ids.has(w.id))].sort((x, y) => y.createdAt - x.createdAt);
+      return { ...s, workoutPlan: a.plan ?? s.workoutPlan, workouts: merged };
+    }
     case 'reset':
       return { ...initial, hydrated: true };
   }
@@ -149,6 +190,9 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (a.type === 'updateMeal') updateMeal(a.meal).catch(() => {});
     if (a.type === 'deleteMeal') deleteMeal(a.id).catch(() => {});
     if (a.type === 'setWater') saveWater(a.day, Math.max(0, a.ml)).catch(() => {});
+    if (a.type === 'setWorkoutPlan') saveWorkoutPlan(a.plan).catch(() => {});
+    if (a.type === 'logWorkout') saveWorkout(a.log).catch(() => {});
+    if (a.type === 'deleteWorkout') deleteWorkout(a.id).catch(() => {});
     if (a.type === 'setProfile') saveProfile(a.profile).catch(() => {});
     if (a.type === 'reset') signOut().catch(() => {});
   }, []);
@@ -162,6 +206,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     // Water logged on another device shows up here too.
     fetchWater()
       .then((water) => rawDispatch({ type: 'loadWater', water }))
+      .catch(() => {});
+    // So do the workout plan and workouts marked done.
+    fetchWorkouts()
+      .then((r) => r && rawDispatch({ type: 'loadWorkouts', plan: r.plan, logs: r.logs }))
       .catch(() => {});
   }, [state.hydrated, state.user]);
 
@@ -204,7 +252,7 @@ export function newMeal(m: Omit<Meal, 'id' | 'createdAt'>): Meal {
 }
 
 /** Random v4 UUID, so a meal keeps the same id on the device and the server. */
-function uuid() {
+export function uuid() {
   const c = globalThis.crypto as Crypto | undefined;
   if (c?.randomUUID) return c.randomUUID();
   return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {

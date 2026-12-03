@@ -159,3 +159,25 @@ export function DropIcon({ size = 24, color, strokeWidth = 2, filled = false }: 
     </Svg>
   );
 }
+
+export function DumbbellIcon({ size = 24, color, strokeWidth = 2 }: P) {
+  return (
+    <Svg {...base(size)}>
+      <Path
+        d="M8 12h8M5.5 8v8M8 6.5v11M18.5 8v8M16 6.5v11M3 10.5v3M21 10.5v3"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinecap="round"
+      />
+    </Svg>
+  );
+}
+
+export function ClockIcon({ size = 24, color, strokeWidth = 2 }: P) {
+  return (
+    <Svg {...base(size)}>
+      <Circle cx={12} cy={12} r={8} stroke={color} strokeWidth={strokeWidth} />
+      <Path d="M12 7.5V12l3 2" stroke={color} strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" />
+    </Svg>
+  );
+}

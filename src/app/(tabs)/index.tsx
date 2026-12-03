@@ -8,13 +8,15 @@ import { CameraIcon, PlusIcon } from '@/components/icons';
 import { MealRow } from '@/components/meal-row';
 import { LimitsCard } from '@/components/limits-card';
 import { WaterCard } from '@/components/water-card';
+import { WorkoutCard } from '@/components/workout-card';
 import { Screen } from '@/components/screen';
 import { Button, Card, Row, T, Tap, kcal } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { EXCESS_THRESHOLD_KCAL } from '@/lib/exercise';
 import { sumMacros } from '@/lib/nutrition-db';
-import { mealsOn, now, useStore } from '@/lib/store';
+import { dayKey, mealsOn, now, useStore } from '@/lib/store';
+import { burnedOn } from '@/lib/workouts';
 
 function greeting() {
   const h = new Date().getHours();
@@ -29,6 +31,9 @@ export default function Today() {
   const targets = state.targets!;
   const today = mealsOn(state.meals, now());
   const totals = sumMacros(today.map((m) => m.totals));
+  // Workouts marked done today raise today's calorie budget.
+  const burned = burnedOn(state.workouts, dayKey(now()));
+  const budget = targets.kcal + burned;
   const date = new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' });
 
   return (
@@ -45,9 +50,11 @@ export default function Today() {
 
       <Animated.View entering={FadeInDown.duration(500)}>
         <Card style={{ alignItems: 'center', gap: Spacing.four, paddingVertical: Spacing.four }}>
-          <CalorieRing eaten={totals.kcal} goal={targets.kcal} />
+          <CalorieRing eaten={totals.kcal} goal={budget} />
           <Row style={{ alignSelf: 'stretch', justifyContent: 'space-around' }}>
             <Stat label="Eaten" value={kcal(totals.kcal)} />
+            <View style={{ width: 1, height: 28, backgroundColor: c.border }} />
+            <Stat label="Burned" value={burned > 0 ? `+${kcal(burned)}` : '0'} />
             <View style={{ width: 1, height: 28, backgroundColor: c.border }} />
             <Stat label="Goal" value={kcal(targets.kcal)} />
           </Row>
@@ -62,11 +69,15 @@ export default function Today() {
         </Card>
       </Animated.View>
 
-      {totals.kcal - targets.kcal >= EXCESS_THRESHOLD_KCAL && (
+      {totals.kcal - budget >= EXCESS_THRESHOLD_KCAL && (
         <Animated.View entering={FadeInDown.delay(60).duration(450)}>
-          <BurnCard eaten={totals.kcal} goal={targets.kcal} weightKg={state.profile?.weightKg ?? 65} />
+          <BurnCard eaten={totals.kcal} goal={budget} weightKg={state.profile?.weightKg ?? 65} />
         </Animated.View>
       )}
+
+      <Animated.View entering={FadeInDown.delay(70).duration(450)}>
+        <WorkoutCard />
+      </Animated.View>
 
       <Animated.View entering={FadeInDown.delay(80).duration(450)}>
         <WaterCard />

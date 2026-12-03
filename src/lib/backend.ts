@@ -6,6 +6,7 @@ import type { Profile } from '@/lib/goals';
 import { computeTargets } from '@/lib/goals';
 import type { Meal } from '@/lib/store';
 import { supabase } from '@/lib/supabase';
+import type { WorkoutLog, WorkoutPlan } from '@/lib/workouts';
 import type { User } from '@supabase/supabase-js';
 import * as Linking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
@@ -272,6 +273,86 @@ export async function saveWater(day: string, ml: number) {
   await supabase
     .from('water_intake')
     .upsert({ user_id: auth.user.id, day, ml, updated_at: new Date().toISOString() }, { onConflict: 'user_id,day' });
+}
+
+/**
+ * The workout plan and the last 120 days of workouts. Returns null if the
+ * workout tables have not been created yet (the app then keeps them on this
+ * device only).
+ */
+export async function fetchWorkouts(): Promise<{ plan: WorkoutPlan | null; logs: WorkoutLog[] } | null> {
+  if (!supabase) return null;
+  const since = new Date(Date.now() - 120 * 86400_000).toISOString().slice(0, 10);
+  const [plan, logs] = await Promise.all([
+    supabase.from('workout_plans').select('goal, level, place, started_at').maybeSingle(),
+    supabase
+      .from('workout_logs')
+      .select('id, day, session, title, minutes, kcal, created_at')
+      .gte('day', since)
+      .order('created_at', { ascending: false }),
+  ]);
+  if (plan.error || logs.error) return null;
+  return {
+    plan: plan.data
+      ? {
+          goal: plan.data.goal,
+          level: plan.data.level,
+          place: plan.data.place,
+          startedAt: new Date(plan.data.started_at).getTime(),
+        }
+      : null,
+    logs: (logs.data ?? []).map((r) => ({
+      id: r.id,
+      day: r.day,
+      session: r.session,
+      title: r.title,
+      minutes: Number(r.minutes),
+      kcal: Number(r.kcal),
+      createdAt: new Date(r.created_at).getTime(),
+    })),
+  };
+}
+
+/** Save (or clear) the chosen plan. Does nothing if the table is missing. */
+export async function saveWorkoutPlan(p: WorkoutPlan | null) {
+  if (!supabase) return;
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return;
+  if (!p) {
+    await supabase.from('workout_plans').delete().eq('user_id', auth.user.id);
+    return;
+  }
+  await supabase.from('workout_plans').upsert(
+    {
+      user_id: auth.user.id,
+      goal: p.goal,
+      level: p.level,
+      place: p.place,
+      started_at: new Date(p.startedAt).toISOString(),
+    },
+    { onConflict: 'user_id' },
+  );
+}
+
+export async function saveWorkout(w: WorkoutLog) {
+  if (!supabase) return;
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return;
+  await supabase.from('workout_logs').upsert({
+    id: w.id,
+    user_id: auth.user.id,
+    day: w.day,
+    session: w.session,
+    title: w.title,
+    minutes: w.minutes,
+    kcal: w.kcal,
+    created_at: new Date(w.createdAt).toISOString(),
+  });
+}
+
+export async function deleteWorkout(id: string) {
+  if (!supabase) return;
+  await supabase.from('workout_logs').delete().eq('id', id);
 }
 
 export async function deleteMeal(id: string) {
