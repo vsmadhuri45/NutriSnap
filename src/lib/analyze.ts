@@ -264,7 +264,7 @@ export async function estimateLeftovers(params: {
       }),
     });
     const text = await res.text().catch(() => '');
-    let body: { error?: string; message?: string; leftover?: { index: number; leftGrams: number }[]; confidence?: number } = {};
+    let body: { error?: string; message?: string; version?: string; leftover?: { index: number; leftGrams: number }[]; confidence?: number } = {};
     try {
       body = JSON.parse(text);
     } catch {}
@@ -273,9 +273,9 @@ export async function estimateLeftovers(params: {
         body.error === 'missing_image'
           ? 'function_outdated'
           : (body.error ?? (res.status === 404 ? 'function_not_deployed' : `http_${res.status}`));
-      throw new AnalyzeError(code, res.status, (body.message ?? text).slice(0, 200));
+      throw new AnalyzeError(code, res.status, code === 'function_outdated' ? body.version : (body.message ?? text).slice(0, 200));
     }
-    if (!Array.isArray(body.leftover)) throw new AnalyzeError('function_outdated');
+    if (!Array.isArray(body.leftover)) throw new AnalyzeError('function_outdated', res.status, body.version);
     left = Object.fromEntries(body.leftover.map((l) => [l.index, Math.max(0, l.leftGrams)]));
     confidence = typeof body.confidence === 'number' ? body.confidence : 0.7;
   } else {

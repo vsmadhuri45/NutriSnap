@@ -112,7 +112,12 @@ export default function MealDetail() {
       const code = e instanceof AnalyzeError ? e.code : 'network';
       if (code === 'not_food') notify("Couldn't see a plate", 'Take the photo from above, with the plate or bowl in frame.');
       else if (code === 'function_outdated')
-        notify('Leftover photos are not switched on yet', 'The analyze-meal function needs updating in Supabase. Use the buttons above for now.');
+        notify(
+          'Leftover photos are not switched on yet',
+          `The analyze-meal function in Supabase needs updating to v5 (it says: ${
+            (e instanceof AnalyzeError && e.detail) || 'unknown version'
+          }). Use the buttons above for now.`,
+        );
       else if (code === 'unauthorized') notify('Please sign in again', 'Your session expired. Sign out and sign in again.');
       else notify('Could not read that photo', `Check your connection and try again. (${code})`);
     } finally {
