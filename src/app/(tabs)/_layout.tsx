@@ -2,7 +2,7 @@ import { Redirect } from 'expo-router';
 import { Tabs } from 'expo-router/js-tabs';
 import { StyleSheet, View } from 'react-native';
 
-import { CameraIcon, ChartIcon, HomeIcon, UserIcon } from '@/components/icons';
+import { CameraIcon, ChartIcon, DumbbellIcon, HomeIcon, UserIcon } from '@/components/icons';
 import { useTheme } from '@/hooks/use-theme';
 import { useStore } from '@/lib/store';
 
@@ -31,6 +31,10 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{ title: 'Today', tabBarIcon: ({ color }) => <HomeIcon color={String(color)} /> }}
+      />
+      <Tabs.Screen
+        name="workout"
+        options={{ title: 'Workout', tabBarIcon: ({ color }) => <DumbbellIcon color={String(color)} /> }}
       />
       <Tabs.Screen
         name="scan"
