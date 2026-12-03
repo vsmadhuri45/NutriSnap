@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { View } from 'react-native';
 import Animated, { FadeInDown } from 'react-native-reanimated';
 
+import { BurnCard } from '@/components/burn-card';
 import { CalorieRing, MacroBar } from '@/components/charts';
 import { CameraIcon, PlusIcon } from '@/components/icons';
 import { MealRow } from '@/components/meal-row';
@@ -11,6 +12,7 @@ import { Screen } from '@/components/screen';
 import { Button, Card, Row, T, Tap, kcal } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { EXCESS_THRESHOLD_KCAL } from '@/lib/exercise';
 import { sumMacros } from '@/lib/nutrition-db';
 import { mealsOn, now, useStore } from '@/lib/store';
 
@@ -59,6 +61,12 @@ export default function Today() {
           </Row>
         </Card>
       </Animated.View>
+
+      {totals.kcal - targets.kcal >= EXCESS_THRESHOLD_KCAL && (
+        <Animated.View entering={FadeInDown.delay(60).duration(450)}>
+          <BurnCard eaten={totals.kcal} goal={targets.kcal} weightKg={state.profile?.weightKg ?? 65} />
+        </Animated.View>
+      )}
 
       <Animated.View entering={FadeInDown.delay(80).duration(450)}>
         <WaterCard />
