@@ -1,4 +1,4 @@
-import { fetchMeals, fetchProfile, type SessionUser } from '@/lib/backend';
+import { fetchMeals, fetchProfile, fetchWater, type SessionUser } from '@/lib/backend';
 import type { Profile } from '@/lib/goals';
 import { useStore } from '@/lib/store';
 
@@ -16,8 +16,9 @@ export async function finishSignIn(dispatch: Dispatch, user: SessionUser, localP
     type: 'signIn',
     user: { id: user.userId, name: user.name ?? localProfile?.name ?? 'You', provider: user.provider, email: user.email },
   });
-  const [remoteProfile, meals] = await Promise.all([fetchProfile(), fetchMeals()]);
+  const [remoteProfile, meals, water] = await Promise.all([fetchProfile(), fetchMeals(), fetchWater()]);
   dispatch({ type: 'loadRemote', profile: remoteProfile, meals });
+  dispatch({ type: 'loadWater', water });
   if (!remoteProfile && localProfile) dispatch({ type: 'setProfile', profile: localProfile });
   return Boolean(remoteProfile ?? localProfile);
 }

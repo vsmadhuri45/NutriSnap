@@ -176,6 +176,7 @@ export async function saveMeal(m: Meal) {
     protein: m.totals.protein,
     carbs: m.totals.carbs,
     fat: m.totals.fat,
+    // Fibre lives in each item's macros (items is JSON), so no new column.
     items: m.items,
   });
 }
@@ -216,10 +217,39 @@ export async function fetchMeals(): Promise<Meal[]> {
     createdAt: new Date(r.eaten_at).getTime(),
     title: r.title,
     items: r.items ?? [],
-    totals: { kcal: Number(r.kcal), protein: Number(r.protein ?? 0), carbs: Number(r.carbs ?? 0), fat: Number(r.fat ?? 0) },
+    // fibre is filled in from the items by withFibre() in the store.
+    totals: {
+      kcal: Number(r.kcal),
+      protein: Number(r.protein ?? 0),
+      carbs: Number(r.carbs ?? 0),
+      fat: Number(r.fat ?? 0),
+    } as Meal['totals'],
     kcalLow: Number(r.kcal_low ?? r.kcal),
     kcalHigh: Number(r.kcal_high ?? r.kcal),
   }));
+}
+
+/**
+ * Water per day for the last 60 days, keyed YYYY-MM-DD. Returns {} if the
+ * water_intake table has not been created yet (the app then keeps water on
+ * this device only).
+ */
+export async function fetchWater(): Promise<Record<string, number>> {
+  if (!supabase) return {};
+  const since = new Date(Date.now() - 60 * 86400_000).toISOString().slice(0, 10);
+  const { data, error } = await supabase.from('water_intake').select('day, ml').gte('day', since);
+  if (error || !data) return {};
+  return Object.fromEntries(data.map((r) => [r.day as string, Number(r.ml)]));
+}
+
+/** Save one day's water total (ml). Silently does nothing if the table is missing. */
+export async function saveWater(day: string, ml: number) {
+  if (!supabase) return;
+  const { data: auth } = await supabase.auth.getUser();
+  if (!auth.user) return;
+  await supabase
+    .from('water_intake')
+    .upsert({ user_id: auth.user.id, day, ml, updated_at: new Date().toISOString() }, { onConflict: 'user_id,day' });
 }
 
 export async function deleteMeal(id: string) {

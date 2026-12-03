@@ -5,6 +5,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { CalorieRing, MacroBar } from '@/components/charts';
 import { CameraIcon, PlusIcon } from '@/components/icons';
 import { MealRow } from '@/components/meal-row';
+import { WaterCard } from '@/components/water-card';
 import { Screen } from '@/components/screen';
 import { Button, Card, Row, T, Tap, kcal } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
@@ -50,9 +51,16 @@ export default function Today() {
           <Row gap={Spacing.three} style={{ alignSelf: 'stretch' }}>
             <MacroBar label="Protein" value={totals.protein} goal={targets.protein} color={c.protein} />
             <MacroBar label="Carbs" value={totals.carbs} goal={targets.carbs} color={c.carbs} />
+          </Row>
+          <Row gap={Spacing.three} style={{ alignSelf: 'stretch' }}>
             <MacroBar label="Fat" value={totals.fat} goal={targets.fat} color={c.fat} />
+            <MacroBar label="Fibre" value={totals.fibre} goal={targets.fibre} color={c.fibre} />
           </Row>
         </Card>
+      </Animated.View>
+
+      <Animated.View entering={FadeInDown.delay(80).duration(450)}>
+        <WaterCard />
       </Animated.View>
 
       <Row style={{ justifyContent: 'space-between', marginTop: Spacing.two }}>

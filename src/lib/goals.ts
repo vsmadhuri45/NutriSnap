@@ -12,7 +12,16 @@ export type Profile = {
   goal: GoalType;
 };
 
-export type Targets = { kcal: number; protein: number; carbs: number; fat: number };
+export type Targets = {
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  /** Dietary fibre, grams per day. */
+  fibre: number;
+  /** Water to drink, ml per day. */
+  waterMl: number;
+};
 
 const ACTIVITY_FACTOR: Record<Activity, number> = {
   low: 1.2,
@@ -30,5 +39,13 @@ export function computeTargets(p: Profile): Targets {
   const protein = Math.round(p.weightKg * (p.goal === 'maintain' ? 1.4 : 1.8));
   const fat = Math.round((kcal * 0.28) / 9);
   const carbs = Math.max(0, Math.round((kcal - protein * 4 - fat * 9) / 4));
-  return { kcal, protein, carbs, fat };
+  // ICMR-NIN: about 15 g of fibre for every 1000 kcal eaten.
+  const fibre = Math.max(25, Math.round((kcal / 1000) * 15));
+  return { kcal, protein, carbs, fat, fibre, waterMl: waterGoalMl(p) };
+}
+
+/** About 35 ml per kg of body weight, rounded to a 250 ml glass. */
+export function waterGoalMl(p: Pick<Profile, 'weightKg' | 'activity'>): number {
+  const base = p.weightKg * 35 + (p.activity === 'high' ? 500 : p.activity === 'moderate' ? 250 : 0);
+  return Math.min(4000, Math.max(1500, Math.round(base / 250) * 250));
 }
