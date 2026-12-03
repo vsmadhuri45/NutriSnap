@@ -2,12 +2,21 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 
 import type { MealAnalysis } from '@/lib/analyze';
-import { deleteMeal, fetchAccount, fetchWater, saveMeal, saveProfile, saveWater, signOut, type Account, type Provider } from '@/lib/backend';
+import { deleteMeal, fetchAccount, fetchWater, saveMeal, saveProfile, saveWater, signOut, updateMeal, type Account, type Provider } from '@/lib/backend';
 import { computeTargets, type Profile, type Targets } from '@/lib/goals';
-import { getFood, type Macros } from '@/lib/nutrition-db';
+import { getFood, sumMacros, type Macros } from '@/lib/nutrition-db';
 import { FREE_TRIAL_SCANS } from '@/lib/purchases';
 
-export type LoggedItem = { foodId: string; label: string; grams: number; macros: Macros };
+export type LoggedItem = {
+  foodId: string;
+  label: string;
+  /** Grams served (what the scan or the user logged). */
+  grams: number;
+  /** Nutrition of the full served portion. */
+  macros: Macros;
+  /** Share of the served portion actually eaten, 0..1. Missing means all of it. */
+  eaten?: number;
+};
 
 export type Meal = {
   id: string;
@@ -15,6 +24,7 @@ export type Meal = {
   title: string;
   imageUri?: string;
   items: LoggedItem[];
+  /** What was eaten: each item's macros times its eaten share. */
   totals: Macros;
   kcalLow: number;
   kcalHigh: number;
@@ -61,6 +71,7 @@ type Action =
   | { type: 'setAccount'; account: Account }
   | { type: 'setPending'; pending: State['pending'] }
   | { type: 'addMeal'; meal: Meal }
+  | { type: 'updateMeal'; meal: Meal }
   | { type: 'deleteMeal'; id: string }
   | { type: 'setWater'; day: string; ml: number }
   | { type: 'loadWater'; water: Record<string, number> }
@@ -109,6 +120,8 @@ function reducer(s: State, a: Action): State {
       return { ...s, pending: a.pending };
     case 'addMeal':
       return { ...s, meals: [a.meal, ...s.meals] };
+    case 'updateMeal':
+      return { ...s, meals: s.meals.map((m) => (m.id === a.meal.id ? a.meal : m)) };
     case 'deleteMeal':
       return { ...s, meals: s.meals.filter((m) => m.id !== a.id) };
     case 'setWater':
@@ -133,6 +146,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const dispatch = useCallback((a: Action) => {
     rawDispatch(a);
     if (a.type === 'addMeal') saveMeal(a.meal).catch(() => {});
+    if (a.type === 'updateMeal') updateMeal(a.meal).catch(() => {});
     if (a.type === 'deleteMeal') deleteMeal(a.id).catch(() => {});
     if (a.type === 'setWater') saveWater(a.day, Math.max(0, a.ml)).catch(() => {});
     if (a.type === 'setProfile') saveProfile(a.profile).catch(() => {});
@@ -236,6 +250,65 @@ export function withNutrients(m: Meal): Meal {
     return { ...it, macros };
   });
   const totals = { ...m.totals };
-  for (const k of missing) totals[k] = items.reduce((sum, it) => sum + it.macros[k], 0);
+  for (const k of missing) totals[k] = items.reduce((sum, it) => sum + it.macros[k] * eatenShare(it), 0);
   return { ...m, items, totals };
+}
+
+export const EATEN_PRESETS = [
+  { label: 'All', value: 1 },
+  { label: '¾', value: 0.75 },
+  { label: 'Half', value: 0.5 },
+  { label: '¼', value: 0.25 },
+];
+
+/** "All", "¾", "Half", "¼" or "60%". */
+export function shareLabel(v: number) {
+  return EATEN_PRESETS.find((x) => Math.abs(x.value - v) < 0.005)?.label ?? `${Math.round(v * 100)}%`;
+}
+
+/** Share of an item that was eaten, 0..1 (1 when never marked). */
+export function eatenShare(it: LoggedItem) {
+  return typeof it.eaten === 'number' ? Math.min(1, Math.max(0, it.eaten)) : 1;
+}
+
+/** Nutrition of everything on the plate, before any leftovers. */
+export function servedTotals(m: Meal): Macros {
+  return sumMacros(m.items.map((it) => it.macros));
+}
+
+/** Share of the whole meal eaten, by calories (1 = all of it). */
+export function mealEatenShare(m: Meal) {
+  const served = servedTotals(m).kcal;
+  return served > 0 ? Math.min(1, m.totals.kcal / served) : 1;
+}
+
+function scaleMacros(x: Macros, k: number): Macros {
+  return {
+    kcal: x.kcal * k,
+    protein: x.protein * k,
+    carbs: x.carbs * k,
+    fat: x.fat * k,
+    fibre: (x.fibre ?? 0) * k,
+    sugar: (x.sugar ?? 0) * k,
+    salt: (x.salt ?? 0) * k,
+    oil: (x.oil ?? 0) * k,
+  };
+}
+
+/**
+ * The meal with a new eaten share per item (same order as meal.items).
+ * Totals, and the likely calorie range, shrink to what was actually eaten.
+ */
+export function withEaten(m: Meal, shares: number[]): Meal {
+  const items = m.items.map((it, i) => {
+    const e = Math.round(Math.min(1, Math.max(0, shares[i] ?? 1)) * 100) / 100;
+    const { eaten: _old, ...rest } = it;
+    return e >= 1 ? rest : { ...rest, eaten: e };
+  });
+  const totals = sumMacros(items.map((it) => scaleMacros(it.macros, eatenShare(it))));
+  // Keep the range as wide, relative to the estimate, as it was when logged.
+  const old = m.totals.kcal;
+  const lowR = old > 0 ? m.kcalLow / old : 0.9;
+  const highR = old > 0 ? m.kcalHigh / old : 1.1;
+  return { ...m, items, totals, kcalLow: totals.kcal * lowR, kcalHigh: totals.kcal * highR };
 }

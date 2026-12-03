@@ -182,6 +182,26 @@ export async function saveMeal(m: Meal) {
   });
 }
 
+/** Save changes to a logged meal, such as how much of it was eaten. */
+export async function updateMeal(m: Meal) {
+  if (!supabase) return;
+  await supabase
+    .from('meals')
+    .update({
+      // kcal and macros are what was eaten; each item keeps its served
+      // grams and macros plus an "eaten" share (items is JSON), so no new
+      // columns are needed.
+      kcal: m.totals.kcal,
+      kcal_low: m.kcalLow,
+      kcal_high: m.kcalHigh,
+      protein: m.totals.protein,
+      carbs: m.totals.carbs,
+      fat: m.totals.fat,
+      items: m.items,
+    })
+    .eq('id', m.id);
+}
+
 /** The saved profile, or null if the user never finished onboarding. */
 export async function fetchProfile(): Promise<Profile | null> {
   if (!supabase) return null;

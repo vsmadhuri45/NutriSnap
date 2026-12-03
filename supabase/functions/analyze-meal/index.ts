@@ -10,6 +10,12 @@
 //    nutrition table.
 // 3. Deducts one scan only after a successful analysis.
 //
+// Leftover check (free, no scan used):
+// POST { mode: "leftover", leftoverImage: <base64 jpeg>, mediaType,
+//        items: [{ index, foodId, label, grams }] }
+// Returns { leftover: [{ index, leftGrams }], confidence }: how much of each
+// logged food is still on the plate. The app works out what was eaten.
+//
 // Secrets: ANTHROPIC_API_KEY (Supabase dashboard > Edge Functions > Secrets, or
 // `supabase secrets set`; never in the app).
 // SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are provided automatically.
@@ -100,7 +106,74 @@ Catalog:
 ${catalog}`;
 
 const anthropic = new Anthropic();
-const VERSION = 'analyze-meal v4';
+
+const Leftover = z.object({
+  isPlate: z.boolean().describe('false if the photo does not show a plate, bowl, food or a table where a meal was eaten'),
+  items: z.array(
+    z.object({
+      index: z.number().describe('index of the logged food, as given'),
+      leftGrams: z.number().describe('grams (ml for drinks) of this food still left, 0 if none is visible'),
+    }),
+  ),
+  confidence: z.number().describe('0 to 1, how sure you are overall'),
+});
+
+const LEFTOVER_SYSTEM = `You help a calorie tracking app subtract food that was not eaten. The user logged a meal earlier (the foods and served grams are listed in the message). This photo was taken after eating and shows what is left on the plate or in the bowls.
+
+For every logged food, estimate how many grams (ml for drinks) are still left:
+- 0 if none of it is visible, including an empty or scraped plate.
+- Never more than the served grams.
+- Use visual scale cues: plate diameter (a dinner plate is about 26 cm, a thali about 30 cm), bowl size, cutlery, hands.
+- Count leftover pieces (half a roti is about 20 g, one idli about 40 g).
+- Ignore inedible scraps such as bones, peels, chilli stalks and curry leaves.
+People use this for health tracking, so be careful and honest about uncertainty.`;
+
+type LeftoverItem = { index: number; foodId: string; label: string; grams: number };
+
+async function leftoverCheck(body: { leftoverImage?: string; mediaType?: string; items?: LeftoverItem[] }) {
+  const items = (body.items ?? []).filter((i) => Number.isInteger(i.index) && i.grams > 0).slice(0, 20);
+  if (!body.leftoverImage) return json({ error: 'missing_image' }, 400);
+  if (items.length === 0) return json({ error: 'missing_items' }, 400);
+  const list = items.map((i) => `[${i.index}] ${String(i.label).slice(0, 60)} (${i.foodId}): ${Math.round(i.grams)} g served`).join('\n');
+  let parsed: z.infer<typeof Leftover> | null = null;
+  try {
+    const response = await anthropic.beta.messages.parse({
+      model: MODEL,
+      max_tokens: 2000,
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      output_config: { effort: 'medium', format: betaZodOutputFormat(Leftover) },
+      system: LEFTOVER_SYSTEM,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            {
+              type: 'image',
+              source: { type: 'base64', media_type: (body.mediaType ?? 'image/jpeg') as 'image/jpeg', data: body.leftoverImage },
+            },
+            { type: 'text', text: `Logged meal:\n${list}\n\nHow much of each food is left in this photo?` },
+          ],
+        },
+      ],
+    });
+    if (response.stop_reason === 'refusal') return json({ error: 'refused' }, 422);
+    parsed = response.parsed_output;
+  } catch (err) {
+    if (err instanceof Anthropic.RateLimitError) return json({ error: 'busy_try_again' }, 503);
+    if (err instanceof Anthropic.APIError) return json({ error: 'model_error', status: err.status }, 502);
+    throw err;
+  }
+  if (!parsed) return json({ error: 'unreadable' }, 502);
+  if (!parsed.isPlate) return json({ error: 'not_food' }, 422);
+  const served = new Map(items.map((i) => [i.index, i.grams]));
+  const leftover = parsed.items
+    .filter((l) => served.has(l.index))
+    .map((l) => ({ index: l.index, leftGrams: Math.min(Math.max(l.leftGrams, 0), served.get(l.index)!) }));
+  return json({ leftover, confidence: Math.min(Math.max(parsed.confidence, 0), 1) });
+}
+
+const VERSION = 'analyze-meal v5';
 const SUPABASE_URL = Deno.env.get('SUPABASE_URL')!;
 const admin = createClient(SUPABASE_URL, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!);
 
@@ -132,6 +205,14 @@ Deno.serve(async (req) => {
   const user = auth?.user;
   if (!user) return json({ error: 'unauthorized' }, 401);
 
+  const body = (await req.json()) as {
+    image?: string;
+    mediaType?: string;
+    mode?: string;
+    leftoverImage?: string;
+    items?: LeftoverItem[];
+  };
+
   // Can they scan?
   const { data: profile, error: profileError } = await asUser
     .from('profiles')
@@ -140,10 +221,14 @@ Deno.serve(async (req) => {
     .maybeSingle();
   if (profileError) return json({ error: 'profile_read_failed', detail: profileError.message }, 500);
   if (!profile) return json({ error: 'no_profile', detail: `No profile row for ${user.id}` }, 402);
+
+  // Leftover photos are part of a meal already paid for: no scan is used.
+  if (body.mode === 'leftover') return leftoverCheck(body);
+
   const canScan = profile.free_scans_left > 0 || (profile.lifetime_unlocked && profile.scan_credits > 0);
   if (!canScan) return json({ error: 'no_scans_left' }, 402);
 
-  const { image, mediaType } = (await req.json()) as { image?: string; mediaType?: string };
+  const { image, mediaType } = body;
   if (!image) return json({ error: 'missing_image' }, 400);
 
   let parsed: z.infer<typeof Result> | null = null;

@@ -214,3 +214,93 @@ function demoResult(uri: string): MealAnalysis {
   const meal = DEMO_MEALS[h % DEMO_MEALS.length];
   return { ...meal, questions: buildQuestions(meal.items), demo: true };
 }
+
+/** Foods you can't see on a plate (they're cooked into the dishes). */
+const HIDDEN = new Set(['oil', 'ghee']);
+
+export type LeftoverEstimate = {
+  /** Eaten share per logged item, 0..1, same order as the items sent. */
+  eaten: number[];
+  /** 0..1, how sure the model is overall. */
+  confidence: number;
+  demo: boolean;
+};
+
+/**
+ * Photo of what's left on the plate -> how much of each logged food was
+ * eaten. The model only says how many grams remain of each food; the app
+ * works out the eaten share. Oil and ghee can't be seen, so they follow the
+ * dishes they were cooked into. Leftover checks don't use a scan credit.
+ */
+export async function estimateLeftovers(params: {
+  base64?: string | null;
+  mediaType?: string;
+  items: { foodId: string; label: string; grams: number }[];
+  accessToken?: string;
+}): Promise<LeftoverEstimate> {
+  const visible = params.items.map((it, i) => ({ ...it, i })).filter((it) => !HIDDEN.has(it.foodId));
+  let left: Record<number, number> = {};
+  let confidence = 0.7;
+  let demo = false;
+
+  if (supabase) {
+    if (!ANALYZE_URL) throw new AnalyzeError('no_backend');
+    if (!params.base64) throw new AnalyzeError('no_image');
+  }
+  if (ANALYZE_URL && params.base64) {
+    const res = await fetch(ANALYZE_URL, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(params.accessToken ? { Authorization: `Bearer ${params.accessToken}` } : {}),
+      },
+      // A separate field name on purpose: an older analyze-meal function
+      // answers "missing_image" instead of running (and charging) a full scan.
+      body: JSON.stringify({
+        mode: 'leftover',
+        leftoverImage: params.base64,
+        mediaType: params.mediaType ?? 'image/jpeg',
+        items: visible.map((it) => ({ index: it.i, foodId: it.foodId, label: it.label, grams: Math.round(it.grams) })),
+      }),
+    });
+    const text = await res.text().catch(() => '');
+    let body: { error?: string; message?: string; leftover?: { index: number; leftGrams: number }[]; confidence?: number } = {};
+    try {
+      body = JSON.parse(text);
+    } catch {}
+    if (!res.ok) {
+      const code =
+        body.error === 'missing_image'
+          ? 'function_outdated'
+          : (body.error ?? (res.status === 404 ? 'function_not_deployed' : `http_${res.status}`));
+      throw new AnalyzeError(code, res.status, (body.message ?? text).slice(0, 200));
+    }
+    if (!Array.isArray(body.leftover)) throw new AnalyzeError('function_outdated');
+    left = Object.fromEntries(body.leftover.map((l) => [l.index, Math.max(0, l.leftGrams)]));
+    confidence = typeof body.confidence === 'number' ? body.confidence : 0.7;
+  } else {
+    // Demo: pretend a third of the first food and a little of the rest was left.
+    await new Promise((r) => setTimeout(r, 1400));
+    demo = true;
+    visible.forEach((it, n) => (left[it.i] = it.grams * (n === 0 ? 0.35 : 0.1)));
+  }
+
+  const eaten = params.items.map((it, i) =>
+    HIDDEN.has(it.foodId) ? 1 : it.grams > 0 ? Math.min(1, Math.max(0, 1 - (left[i] ?? 0) / it.grams)) : 1,
+  );
+  // Oil and ghee: eaten in the same share as the visible food (by calories).
+  let served = 0;
+  let ate = 0;
+  params.items.forEach((it, i) => {
+    if (HIDDEN.has(it.foodId)) return;
+    const f = getFood(it.foodId);
+    const kcal = f ? (f.kcal * it.grams) / 100 : it.grams;
+    served += kcal;
+    ate += kcal * eaten[i];
+  });
+  const share = served > 0 ? ate / served : 1;
+  params.items.forEach((it, i) => {
+    if (HIDDEN.has(it.foodId)) eaten[i] = share;
+  });
+  return { eaten, confidence, demo };
+}
