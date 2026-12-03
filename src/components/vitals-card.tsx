@@ -18,7 +18,8 @@ export function VitalsCard() {
   const v = data?.vitals.whoop;
 
   if (!whoop?.connected) {
-    if (loading && !data) return null;
+    // Hide the prompt until a band can actually be connected (keys set up).
+    if (!whoop?.ready) return null;
     return (
       <Tap onPress={() => router.push('/devices')} accessibilityLabel="Connect a fitness band">
         <Card style={{ flexDirection: 'row', alignItems: 'center', gap: Spacing.three }}>
