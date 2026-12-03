@@ -37,6 +37,9 @@ export const ANALYZE_URL =
 /** Payments function (Razorpay orders and verification), derived from the project URL. */
 export const PAYMENTS_URL = supabase && url ? `${url.replace(/\/$/, '')}/functions/v1/payments` : undefined;
 
+/** Fitness band sync function (WHOOP sign-in and vitals), derived from the project URL. */
+export const BANDS_URL = supabase && url ? `${url.replace(/\/$/, '')}/functions/v1/bands` : undefined;
+
 // Keep the session fresh only while the app is open (Supabase's recommended setup for React Native).
 if (supabase && Platform.OS !== 'web') {
   AppState.addEventListener('change', (s) => {

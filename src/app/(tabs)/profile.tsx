@@ -116,7 +116,7 @@ export default function Profile() {
       </T>
       <Card padded={false}>
         <Item label={restoring ? 'Restoring…' : 'Restore purchases'} onPress={restore} />
-        <Item label="Health app sync" value="Next build" />
+        <Item label="Fitness bands" onPress={() => router.push('/devices')} />
         <Item label="Privacy policy" onPress={() => {}} />
         <Item
           label="Sign out"
