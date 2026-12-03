@@ -57,7 +57,7 @@ export default function MealDetail() {
         </Row>
         <T variant="caption" tone="secondary">
           Range {kcal(meal.kcalLow)} to {kcal(meal.kcalHigh)} kcal · P {Math.round(meal.totals.protein)} g · C{' '}
-          {Math.round(meal.totals.carbs)} g · F {Math.round(meal.totals.fat)} g
+          {Math.round(meal.totals.carbs)} g · F {Math.round(meal.totals.fat)} g · Fibre {Math.round(meal.totals.fibre ?? 0)} g
         </T>
       </Card>
       <Card padded={false}>

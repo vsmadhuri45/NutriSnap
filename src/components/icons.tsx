@@ -145,3 +145,17 @@ export function TrashIcon({ size = 20, color, strokeWidth = 2 }: P) {
     </Svg>
   );
 }
+
+export function DropIcon({ size = 24, color, strokeWidth = 2, filled = false }: P & { filled?: boolean }) {
+  return (
+    <Svg {...base(size)}>
+      <Path
+        d="M12 3.5c-2.9 3.6-6 7.2-6 10.6A6 6 0 0 0 12 20a6 6 0 0 0 6-5.9c0-3.4-3.1-7-6-10.6Z"
+        stroke={color}
+        strokeWidth={strokeWidth}
+        strokeLinejoin="round"
+        fill={filled ? color : 'none'}
+      />
+    </Svg>
+  );
+}

@@ -205,3 +205,5 @@ export function ConfidenceDot({ level }: { level: 'high' | 'medium' | 'low' }) {
 
 export const kcal = (n: number) => Math.round(n).toLocaleString('en-IN');
 export const grams = (n: number) => `${Math.round(n)} g`;
+/** 2250 -> "2.25 L", 2000 -> "2 L". */
+export const litres = (ml: number) => `${(ml / 1000).toFixed(2).replace(/\.?0+$/, '')} L`;

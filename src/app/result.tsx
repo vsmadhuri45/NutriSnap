@@ -12,7 +12,7 @@ import { Button, Card, Chip, ConfidenceDot, Row, T, Tap, haptic, kcal } from '@/
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confidenceLevel, nutritionFor, totalsFor, type DetectedItem } from '@/lib/analyze';
-import { getFood } from '@/lib/nutrition-db';
+import { getFood, macrosFor } from '@/lib/nutrition-db';
 import { newMeal, useStore, type LoggedItem } from '@/lib/store';
 
 export default function Result() {
@@ -71,13 +71,7 @@ export default function Result() {
     extras.forEach((e) => {
       const f = getFood(e.foodId);
       if (f) {
-        const k = e.grams / 100;
-        logged.push({
-          foodId: f.id,
-          label: f.name,
-          grams: e.grams,
-          macros: { kcal: f.kcal * k, protein: f.protein * k, carbs: f.carbs * k, fat: f.fat * k },
-        });
+        logged.push({ foodId: f.id, label: f.name, grams: e.grams, macros: macrosFor(f, e.grams) });
       }
     });
     dispatch({
@@ -187,10 +181,11 @@ export default function Result() {
             <T variant="caption" tone="secondary">
               Likely between {kcal(totals.low)} and {kcal(totals.high)} kcal
             </T>
-            <Row gap={Spacing.two}>
+            <Row gap={6}>
               <MacroPill label="Protein" g={totals.mid.protein} color={c.protein} />
               <MacroPill label="Carbs" g={totals.mid.carbs} color={c.carbs} />
               <MacroPill label="Fat" g={totals.mid.fat} color={c.fat} />
+              <MacroPill label="Fibre" g={totals.mid.fibre} color={c.fibre} />
             </Row>
           </Card>
         </Animated.View>
@@ -284,9 +279,9 @@ export default function Result() {
 function MacroPill({ label, g, color }: { label: string; g: number; color: string }) {
   const c = useTheme();
   return (
-    <View style={{ flex: 1, backgroundColor: c.cardAlt, borderRadius: Radius.md, padding: 10, gap: 2 }}>
-      <Row gap={6}>
-        <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: color }} />
+    <View style={{ flex: 1, backgroundColor: c.cardAlt, borderRadius: Radius.md, paddingVertical: 10, paddingHorizontal: 8, gap: 2 }}>
+      <Row gap={5}>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: color }} />
         <T variant="caption" tone="secondary">
           {label}
         </T>

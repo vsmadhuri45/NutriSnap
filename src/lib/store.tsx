@@ -2,9 +2,9 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createContext, useCallback, useContext, useEffect, useMemo, useReducer, type ReactNode } from 'react';
 
 import type { MealAnalysis } from '@/lib/analyze';
-import { deleteMeal, fetchAccount, saveMeal, saveProfile, signOut, type Account, type Provider } from '@/lib/backend';
+import { deleteMeal, fetchAccount, fetchWater, saveMeal, saveProfile, saveWater, signOut, type Account, type Provider } from '@/lib/backend';
 import { computeTargets, type Profile, type Targets } from '@/lib/goals';
-import type { Macros } from '@/lib/nutrition-db';
+import { getFood, type Macros } from '@/lib/nutrition-db';
 import { FREE_TRIAL_SCANS } from '@/lib/purchases';
 
 export type LoggedItem = { foodId: string; label: string; grams: number; macros: Macros };
@@ -31,6 +31,8 @@ type State = {
   credits: number;
   freeScansLeft: number;
   meals: Meal[];
+  /** Water drunk per day, in ml, keyed by local date (YYYY-MM-DD). */
+  water: Record<string, number>;
   /** Result waiting on the results screen (not persisted). */
   pending: { analysis: MealAnalysis; imageUri: string } | null;
 };
@@ -44,6 +46,7 @@ const initial: State = {
   credits: 0,
   freeScansLeft: FREE_TRIAL_SCANS,
   meals: [],
+  water: {},
   pending: null,
 };
 
@@ -59,12 +62,22 @@ type Action =
   | { type: 'setPending'; pending: State['pending'] }
   | { type: 'addMeal'; meal: Meal }
   | { type: 'deleteMeal'; id: string }
+  | { type: 'setWater'; day: string; ml: number }
+  | { type: 'loadWater'; water: Record<string, number> }
   | { type: 'reset' };
 
 function reducer(s: State, a: Action): State {
   switch (a.type) {
-    case 'hydrate':
-      return { ...s, ...a.state, hydrated: true };
+    case 'hydrate': {
+      const next = { ...s, ...a.state, hydrated: true };
+      // Older saves lack newer fields (fibre, water goal): rebuild them.
+      return {
+        ...next,
+        water: next.water ?? {},
+        targets: next.profile ? computeTargets(next.profile) : next.targets,
+        meals: (next.meals ?? []).map(withFibre),
+      };
+    }
     case 'signIn':
       return { ...s, user: a.user };
     case 'loadRemote':
@@ -74,7 +87,7 @@ function reducer(s: State, a: Action): State {
         ...s,
         profile: a.profile ?? s.profile,
         targets: a.profile ? computeTargets(a.profile) : s.targets,
-        meals: a.meals,
+        meals: a.meals.map(withFibre),
       };
     case 'setProfile':
       return { ...s, profile: a.profile, targets: computeTargets(a.profile) };
@@ -98,6 +111,11 @@ function reducer(s: State, a: Action): State {
       return { ...s, meals: [a.meal, ...s.meals] };
     case 'deleteMeal':
       return { ...s, meals: s.meals.filter((m) => m.id !== a.id) };
+    case 'setWater':
+      return { ...s, water: { ...s.water, [a.day]: Math.max(0, a.ml) } };
+    case 'loadWater':
+      // The server wins for any day it has; days only on this device stay.
+      return { ...s, water: { ...s.water, ...a.water } };
     case 'reset':
       return { ...initial, hydrated: true };
   }
@@ -116,6 +134,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     rawDispatch(a);
     if (a.type === 'addMeal') saveMeal(a.meal).catch(() => {});
     if (a.type === 'deleteMeal') deleteMeal(a.id).catch(() => {});
+    if (a.type === 'setWater') saveWater(a.day, Math.max(0, a.ml)).catch(() => {});
     if (a.type === 'setProfile') saveProfile(a.profile).catch(() => {});
     if (a.type === 'reset') signOut().catch(() => {});
   }, []);
@@ -125,6 +144,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     if (!state.hydrated || !state.user) return;
     fetchAccount()
       .then((account) => account && rawDispatch({ type: 'setAccount', account }))
+      .catch(() => {});
+    // Water logged on another device shows up here too.
+    fetchWater()
+      .then((water) => rawDispatch({ type: 'loadWater', water }))
       .catch(() => {});
   }, [state.hydrated, state.user]);
 
@@ -184,4 +207,26 @@ export function isSameDay(a: number, b: number) {
 
 export function mealsOn(meals: Meal[], day: number) {
   return meals.filter((m) => isSameDay(m.createdAt, day));
+}
+
+/** Local calendar day as YYYY-MM-DD (the key for water logs). */
+export function dayKey(t: number) {
+  const d = new Date(t);
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${d.getFullYear()}-${m}-${day}`;
+}
+
+/**
+ * Meals saved before fibre was tracked have no fibre number. Work it out
+ * from the saved foods and grams, so old days show fibre too.
+ */
+export function withFibre(m: Meal): Meal {
+  if (typeof m.totals?.fibre === 'number') return m;
+  const fibre = (m.items ?? []).reduce((sum, it) => {
+    if (typeof it.macros?.fibre === 'number') return sum + it.macros.fibre;
+    const f = getFood(it.foodId);
+    return sum + (f ? (f.fibre * it.grams) / 100 : 0);
+  }, 0);
+  return { ...m, totals: { ...m.totals, fibre } };
 }

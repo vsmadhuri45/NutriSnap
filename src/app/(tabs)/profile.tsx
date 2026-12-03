@@ -4,7 +4,7 @@ import { Alert, Platform, View } from 'react-native';
 
 import { ChevronRight, SparkIcon } from '@/components/icons';
 import { Screen } from '@/components/screen';
-import { Card, Row, T, Tap, kcal } from '@/components/ui';
+import { Card, Row, T, Tap, kcal, litres } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { backendEnabled, deleteAccount } from '@/lib/backend';
@@ -89,7 +89,9 @@ export default function Profile() {
         <Item label="Calories" value={`${kcal(t.kcal)} kcal`} />
         <Item label="Protein" value={`${t.protein} g`} />
         <Item label="Carbs" value={`${t.carbs} g`} />
-        <Item label="Fat" value={`${t.fat} g`} last />
+        <Item label="Fat" value={`${t.fat} g`} />
+        <Item label="Fibre" value={`${t.fibre} g`} />
+        <Item label="Water" value={litres(t.waterMl)} last />
       </Card>
       <Tap onPress={() => router.push('/onboarding')}>
         <T variant="label" tone="accent">
