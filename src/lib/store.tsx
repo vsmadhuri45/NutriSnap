@@ -70,12 +70,12 @@ function reducer(s: State, a: Action): State {
   switch (a.type) {
     case 'hydrate': {
       const next = { ...s, ...a.state, hydrated: true };
-      // Older saves lack newer fields (fibre, water goal): rebuild them.
+      // Older saves lack newer fields (fibre, sugar/salt/oil, limits): rebuild them.
       return {
         ...next,
         water: next.water ?? {},
         targets: next.profile ? computeTargets(next.profile) : next.targets,
-        meals: (next.meals ?? []).map(withFibre),
+        meals: (next.meals ?? []).map(withNutrients),
       };
     }
     case 'signIn':
@@ -87,7 +87,7 @@ function reducer(s: State, a: Action): State {
         ...s,
         profile: a.profile ?? s.profile,
         targets: a.profile ? computeTargets(a.profile) : s.targets,
-        meals: a.meals.map(withFibre),
+        meals: a.meals.map(withNutrients),
       };
     case 'setProfile':
       return { ...s, profile: a.profile, targets: computeTargets(a.profile) };
@@ -217,16 +217,25 @@ export function dayKey(t: number) {
   return `${d.getFullYear()}-${m}-${day}`;
 }
 
+const FILLED = ['fibre', 'sugar', 'salt', 'oil'] as const;
+
 /**
- * Meals saved before fibre was tracked have no fibre number. Work it out
- * from the saved foods and grams, so old days show fibre too.
+ * Meals saved before fibre, sugar, salt and oil were tracked have no number
+ * for them. Work it out from the saved foods and grams, so old days show
+ * them too.
  */
-export function withFibre(m: Meal): Meal {
-  if (typeof m.totals?.fibre === 'number') return m;
-  const fibre = (m.items ?? []).reduce((sum, it) => {
-    if (typeof it.macros?.fibre === 'number') return sum + it.macros.fibre;
+export function withNutrients(m: Meal): Meal {
+  const missing = FILLED.filter((k) => typeof m.totals?.[k] !== 'number');
+  if (missing.length === 0) return m;
+  const items = (m.items ?? []).map((it) => {
     const f = getFood(it.foodId);
-    return sum + (f ? (f.fibre * it.grams) / 100 : 0);
-  }, 0);
-  return { ...m, totals: { ...m.totals, fibre } };
+    const macros = { ...it.macros };
+    for (const k of FILLED) {
+      if (typeof macros[k] !== 'number') macros[k] = f ? (f[k] * it.grams) / 100 : 0;
+    }
+    return { ...it, macros };
+  });
+  const totals = { ...m.totals };
+  for (const k of missing) totals[k] = items.reduce((sum, it) => sum + it.macros[k], 0);
+  return { ...m, items, totals };
 }

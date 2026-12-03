@@ -6,14 +6,15 @@ import Animated, { FadeInDown, FadeInUp, LinearTransition, ZoomIn } from 'react-
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { CountUp } from '@/components/charts';
+import { LIMITS, gramsShort, limitStatus, overLimits } from '@/components/limits-card';
 import { CloseIcon, MinusIcon, PlusIcon, TrashIcon } from '@/components/icons';
 import { Screen } from '@/components/screen';
 import { Button, Card, Chip, ConfidenceDot, Row, T, Tap, haptic, kcal } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { confidenceLevel, nutritionFor, totalsFor, type DetectedItem } from '@/lib/analyze';
-import { getFood, macrosFor } from '@/lib/nutrition-db';
-import { newMeal, useStore, type LoggedItem } from '@/lib/store';
+import { getFood, macrosFor, sumMacros } from '@/lib/nutrition-db';
+import { mealsOn, newMeal, now, useStore, type LoggedItem } from '@/lib/store';
 
 export default function Result() {
   const c = useTheme();
@@ -40,6 +41,10 @@ export default function Result() {
     return o?.addFoodId && o.addGrams ? [{ foodId: o.addFoodId, grams: o.addGrams }] : [];
   });
   const totals = totalsFor(items, extras);
+  // What today would look like with this meal logged.
+  const targets = state.targets;
+  const dayAfter = sumMacros([...mealsOn(state.meals, now()).map((m) => m.totals), totals.mid]);
+  const wouldBeOver = targets ? overLimits(dayAfter, targets) : [];
 
   const sync = (next: DetectedItem[]) => {
     setItems(next);
@@ -213,6 +218,45 @@ export default function Result() {
             </Card>
           </Animated.View>
         ))}
+
+        {targets && (
+          <Animated.View entering={FadeInDown.delay(340).duration(400)}>
+            <Card style={{ gap: Spacing.two + 4 }}>
+              <T variant="label">Sugar, salt and oil in this meal</T>
+              <Row gap={6}>
+                {LIMITS.map((l) => {
+                  const status = limitStatus(dayAfter[l.key], targets[l.max]);
+                  return (
+                    <View
+                      key={l.key}
+                      style={{ flex: 1, backgroundColor: c.cardAlt, borderRadius: Radius.md, paddingVertical: 10, paddingHorizontal: 8, gap: 2 }}>
+                      <T variant="caption" tone="secondary" numberOfLines={1}>
+                        {l.label}
+                      </T>
+                      <T variant="label" style={status === 'over' ? { color: c.danger } : status === 'near' ? { color: c.warning } : undefined}>
+                        {gramsShort(totals.mid[l.key])}
+                      </T>
+                    </View>
+                  );
+                })}
+              </Row>
+              {wouldBeOver.length > 0 ? (
+                <View accessibilityRole="alert" style={{ backgroundColor: `${c.danger}1A`, borderRadius: Radius.sm, padding: 10, gap: 2 }}>
+                  {wouldBeOver.map((l) => (
+                    <T key={l.key} variant="caption" style={{ color: c.danger, fontWeight: '600' }}>
+                      This takes you over today&apos;s {l.label.toLowerCase()} limit: {gramsShort(l.value)} of {l.limit} g
+                    </T>
+                  ))}
+                </View>
+              ) : (
+                <T variant="caption" tone="tertiary">
+                  Today with this meal: sugar {gramsShort(dayAfter.sugar)} of {targets.sugarMax} g, salt {gramsShort(dayAfter.salt)} of{' '}
+                  {targets.saltMax} g, oil {gramsShort(dayAfter.oil)} of {targets.oilMax} g.
+                </T>
+              )}
+            </Card>
+          </Animated.View>
+        )}
 
         <Row style={{ justifyContent: 'space-between', marginTop: Spacing.two }}>
           <T variant="heading">On your plate</T>

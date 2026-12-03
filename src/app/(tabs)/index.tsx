@@ -5,6 +5,7 @@ import Animated, { FadeInDown } from 'react-native-reanimated';
 import { CalorieRing, MacroBar } from '@/components/charts';
 import { CameraIcon, PlusIcon } from '@/components/icons';
 import { MealRow } from '@/components/meal-row';
+import { LimitsCard } from '@/components/limits-card';
 import { WaterCard } from '@/components/water-card';
 import { Screen } from '@/components/screen';
 import { Button, Card, Row, T, Tap, kcal } from '@/components/ui';
@@ -61,6 +62,10 @@ export default function Today() {
 
       <Animated.View entering={FadeInDown.delay(80).duration(450)}>
         <WaterCard />
+      </Animated.View>
+
+      <Animated.View entering={FadeInDown.delay(120).duration(450)}>
+        <LimitsCard totals={totals} targets={targets} />
       </Animated.View>
 
       <Row style={{ justifyContent: 'space-between', marginTop: Spacing.two }}>

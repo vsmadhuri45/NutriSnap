@@ -93,6 +93,18 @@ export default function Profile() {
         <Item label="Fibre" value={`${t.fibre} g`} />
         <Item label="Water" value={litres(t.waterMl)} last />
       </Card>
+
+      <T variant="heading" style={{ marginTop: Spacing.two }}>
+        Daily limits
+      </T>
+      <Card padded={false}>
+        <Item label="Added sugar, at most" value={`${t.sugarMax} g`} />
+        <Item label="Salt, at most" value={`${t.saltMax} g`} />
+        <Item label="Oil and ghee, at most" value={`${t.oilMax} g`} last />
+      </Card>
+      <T variant="caption" tone="tertiary">
+        Based on WHO and ICMR-NIN guidelines. Ask your doctor if you have high blood pressure, diabetes or heart disease, as your limits may be lower.
+      </T>
       <Tap onPress={() => router.push('/onboarding')}>
         <T variant="label" tone="accent">
           Update goal or body details

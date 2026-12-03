@@ -3,6 +3,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { StyleSheet, View } from 'react-native';
 
 import { CloseIcon } from '@/components/icons';
+import { gramsShort } from '@/components/limits-card';
 import { Screen } from '@/components/screen';
 import { Button, Card, Row, T, Tap, kcal } from '@/components/ui';
 import { Radius, Spacing } from '@/constants/theme';
@@ -58,6 +59,10 @@ export default function MealDetail() {
         <T variant="caption" tone="secondary">
           Range {kcal(meal.kcalLow)} to {kcal(meal.kcalHigh)} kcal · P {Math.round(meal.totals.protein)} g · C{' '}
           {Math.round(meal.totals.carbs)} g · F {Math.round(meal.totals.fat)} g · Fibre {Math.round(meal.totals.fibre ?? 0)} g
+        </T>
+        <T variant="caption" tone="secondary">
+          Added sugar {gramsShort(meal.totals.sugar ?? 0)} · Salt {gramsShort(meal.totals.salt ?? 0)} · Oil and ghee{' '}
+          {gramsShort(meal.totals.oil ?? 0)}
         </T>
       </Card>
       <Card padded={false}>
