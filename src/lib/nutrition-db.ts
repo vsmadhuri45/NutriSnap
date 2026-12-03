@@ -16,12 +16,67 @@ export type Food = {
   fat: number;
   /** Dietary fibre, g per 100 g. */
   fibre: number;
+  /** Added sugar (not the natural sugar in fruit or milk), g per 100 g. */
+  sugar: number;
+  /** Salt (sodium x 2.5), g per 100 g. */
+  salt: number;
+  /** Cooking oil, ghee or butter added while cooking, g per 100 g. */
+  oil: number;
   /** Typical single serving, in grams (or ml). */
   serving: number;
   servingLabel: string;
   unit?: 'g' | 'ml';
   /** Visible extra fat is common for this dish, so ask about oil/ghee. */
   askOil?: boolean;
+};
+
+/**
+ * Added sugar, salt and cooking oil, g per 100 g as eaten: [sugar, salt, oil].
+ *
+ * Typical home and restaurant recipes (IFCT 2017 recipe yields, USDA sodium
+ * figures for packaged foods). Fruit, milk and curd count 0 sugar because
+ * WHO and ICMR limits are about added sugar only. Masala chai assumes about
+ * 2 tsp sugar per cup.
+ */
+const LIMITED: Record<string, [number, number, number]> = {
+  rice_steamed: [0, 0, 0],
+  rice_jeera: [0, 0.6, 3.5],
+  biryani_chicken: [0, 1.0, 5],
+  roti: [0, 0.4, 1],
+  paratha_aloo: [0, 1.0, 8],
+  dal_tadka: [0, 0.8, 3.5],
+  rajma: [0, 0.9, 4],
+  chole: [0, 1.0, 4.5],
+  paneer_butter_masala: [2, 1.1, 10],
+  palak_paneer: [0, 1.0, 6],
+  chicken_curry: [0, 1.0, 6],
+  butter_chicken: [2, 1.1, 8],
+  aloo_sabzi: [0, 0.9, 5],
+  mixed_veg: [0, 0.8, 4.5],
+  idli: [0, 0.8, 0],
+  dosa_plain: [0, 0.8, 3],
+  dosa_masala: [0, 0.9, 5],
+  sambar: [0.5, 0.9, 1.5],
+  coconut_chutney: [0, 1.2, 2],
+  poha: [1, 0.9, 4],
+  upma: [0, 1.0, 5],
+  samosa: [0, 1.1, 15],
+  curd: [0, 0.1, 0],
+  salad_green: [0, 0.2, 0],
+  gulab_jamun: [32, 0.1, 10],
+  masala_chai: [5.5, 0.1, 0],
+  egg_boiled: [0, 0.3, 0],
+  omelette: [0, 0.8, 7],
+  chicken_grilled: [0, 0.6, 2],
+  bread_white: [4, 1.2, 0],
+  pasta_tomato: [2, 0.7, 2.5],
+  pizza_cheese: [2, 1.5, 2],
+  burger: [3, 1.2, 3],
+  fries: [0, 0.6, 13],
+  banana: [0, 0, 0],
+  apple: [0, 0, 0],
+  oil: [0, 0, 100],
+  ghee: [0, 0, 100],
 };
 
 const F = (
@@ -35,7 +90,10 @@ const F = (
   serving: number,
   servingLabel: string,
   extra: Partial<Food> = {},
-): Food => ({ id, name, kcal, protein, carbs, fat, fibre, serving, servingLabel, ...extra });
+): Food => {
+  const [sugar, salt, oil] = LIMITED[id] ?? [0, 0, 0];
+  return { id, name, kcal, protein, carbs, fat, fibre, sugar, salt, oil, serving, servingLabel, ...extra };
+};
 
 export const FOODS: Food[] = [
   // Indian staples
@@ -95,7 +153,19 @@ export function searchFoods(query: string): Food[] {
   return FOODS.filter((f) => f.name.toLowerCase().includes(q) || f.id.includes(q));
 }
 
-export type Macros = { kcal: number; protein: number; carbs: number; fat: number; fibre: number };
+export type Macros = {
+  kcal: number;
+  protein: number;
+  carbs: number;
+  fat: number;
+  fibre: number;
+  /** Added sugar, g. */
+  sugar: number;
+  /** Salt, g. */
+  salt: number;
+  /** Cooking oil or ghee, g. */
+  oil: number;
+};
 
 export function macrosFor(food: Food, grams: number): Macros {
   const k = grams / 100;
@@ -105,6 +175,9 @@ export function macrosFor(food: Food, grams: number): Macros {
     carbs: food.carbs * k,
     fat: food.fat * k,
     fibre: food.fibre * k,
+    sugar: food.sugar * k,
+    salt: food.salt * k,
+    oil: food.oil * k,
   };
 }
 
@@ -117,7 +190,10 @@ export function sumMacros(list: Macros[]): Macros {
       fat: a.fat + m.fat,
       // Meals saved before fibre was tracked have no fibre value.
       fibre: a.fibre + (m.fibre ?? 0),
+      sugar: a.sugar + (m.sugar ?? 0),
+      salt: a.salt + (m.salt ?? 0),
+      oil: a.oil + (m.oil ?? 0),
     }),
-    { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0 },
+    { kcal: 0, protein: 0, carbs: 0, fat: 0, fibre: 0, sugar: 0, salt: 0, oil: 0 },
   );
 }

@@ -176,7 +176,8 @@ export async function saveMeal(m: Meal) {
     protein: m.totals.protein,
     carbs: m.totals.carbs,
     fat: m.totals.fat,
-    // Fibre lives in each item's macros (items is JSON), so no new column.
+    // Fibre, sugar, salt and oil live in each item's macros (items is JSON),
+    // so no new columns.
     items: m.items,
   });
 }
@@ -217,7 +218,8 @@ export async function fetchMeals(): Promise<Meal[]> {
     createdAt: new Date(r.eaten_at).getTime(),
     title: r.title,
     items: r.items ?? [],
-    // fibre is filled in from the items by withFibre() in the store.
+    // fibre, sugar, salt and oil are filled in from the items by
+    // withNutrients() in the store.
     totals: {
       kcal: Number(r.kcal),
       protein: Number(r.protein ?? 0),
